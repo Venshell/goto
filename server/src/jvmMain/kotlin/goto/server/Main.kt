@@ -51,6 +51,9 @@ private val log = Logger.withTag("server")
  */
 class Assembly(private val dataDir: String) {
 
+    /** 运行配置：{dataDir}/config.json（不存在自动生成样例），环境变量覆盖 LLM 段。 */
+    val appConfig = AppConfig.load(dataDir)
+
     val handles = DriverFactory().create(
         DriverFactory.Config(dbPath = "jdbc:sqlite:$dataDir/goto.db"),
     )
@@ -61,17 +64,33 @@ class Assembly(private val dataDir: String) {
     val searchIndex = JdbcSearchIndexStore(handles.database, handles.connection, com.goto.memory.store.FtsSupport())
     val entityStore: com.goto.memory.entity.EntityStore = com.goto.memory.entity.JdbcEntityStore(handles.database)
 
-    /** LLM 配置：GOTO_LLM_BASE_URL/GOTO_LLM_API_KEY/GOTO_LLM_MODEL 环境变量优先，config.json 次之。 */
+    /** LLM 配置：环境变量（GOTO_LLM_BASE_URL/GOTO_LLM_API_KEY/GOTO_LLM_MODEL）优先于 config.json。 */
     val llmConfig = LlmConfig(
-        baseUrl = System.getenv("GOTO_LLM_BASE_URL") ?: "https://api.deepseek.com/v1",
-        apiKey = System.getenv("GOTO_LLM_API_KEY") ?: "",
-        model = System.getenv("GOTO_LLM_MODEL") ?: "deepseek-chat",
+        baseUrl = System.getenv("GOTO_LLM_BASE_URL") ?: appConfig.llm.baseUrl,
+        apiKey = System.getenv("GOTO_LLM_API_KEY") ?: appConfig.llm.apiKey,
+        model = System.getenv("GOTO_LLM_MODEL") ?: appConfig.llm.model,
+        temperature = appConfig.llm.temperature,
     )
 
     val llm: LlmClient = com.goto.memory.llm.OpenAiCompatClient(llmConfig)
 
+    /** Embedding 配置：config.json embedding 段非 null 即启用向量通道（L0 完整形态）。 */
+    private val embeddingClient: com.goto.memory.llm.EmbeddingClient? =
+        appConfig.embedding?.let { sec ->
+            com.goto.memory.llm.OpenAiCompatClient(
+                llmConfig = LlmConfig(baseUrl = sec.baseUrl, apiKey = sec.apiKey, model = sec.model),
+                embeddingConfig = com.goto.memory.llm.EmbeddingConfig(
+                    baseUrl = sec.baseUrl, apiKey = sec.apiKey, model = sec.model, dim = sec.dim,
+                ),
+            )
+        }
+
     val gatewayConfig = GatewayConfig(
         model = llmConfig.model,
+        warmGapMs = appConfig.gateway.warmGapMinutes * 60 * 1000,
+        archiveGapMs = appConfig.gateway.archiveGapMinutes * 60 * 1000,
+        compactThresholdMessages = appConfig.gateway.compactThresholdMessages,
+        retrievalTopN = appConfig.gateway.retrievalTopN,
     )
 
     val conflictLookup = com.goto.memory.store.ConflictLookupPortImpl(memoryStore)
@@ -90,9 +109,9 @@ class Assembly(private val dataDir: String) {
                 promptRunner = PromptRunner(llm, model = llmConfig.model),
             ),
         ),
-        retriever = HybridRetriever(memoryStore, searchIndex, embedding = null, conflictLookup = conflictLookup),
+        retriever = HybridRetriever(memoryStore, searchIndex, embedding = embeddingClient, conflictLookup = conflictLookup),
         contextBuilder = ContextBuilder(),
-        embeddingClient = null, // embedding endpoint 配置后接入（L1→L0 升级）
+        embeddingClient = embeddingClient, // config.json embedding 段启用时 L0 完整形态
         conflictLookup = conflictLookup,
     )
 
@@ -102,7 +121,10 @@ class Assembly(private val dataDir: String) {
     val maintenance = MaintenanceJob(
         engine = engine,
         searchIndex = searchIndex,
-        config = MaintenanceConfig(), // archiveDays=180 / maxImportance=0.5 / archiveBatchLimit=200
+        config = MaintenanceConfig(
+            archiveDays = appConfig.maintenance.archiveDays,
+            maxImportance = appConfig.maintenance.maxImportance,
+        ),
         ftsIntervalRounds = 10,       // FTS rebuild 自检每 10 轮维护一次（≈100 分钟 @60s sweep）
     )
 
@@ -254,6 +276,6 @@ private suspend fun findActiveSession(
 fun runApi(dataDir: String) = runBlocking {
     val assembly = Assembly(dataDir)
     assembly.startupMaintenance()
-    val port = System.getenv("GOTO_API_PORT")?.toIntOrNull() ?: 8718
+    val port = System.getenv("GOTO_API_PORT")?.toIntOrNull() ?: assembly.appConfig.apiPort
     goto.server.api.startApiServer(assembly.engine, assembly.messageStore, port, entityStore = assembly.entityStore)
 }
