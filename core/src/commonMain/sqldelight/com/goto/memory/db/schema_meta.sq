@@ -1,0 +1,16 @@
+-- 运行元数据（MEMORY-DESIGN S5 新表，§2.4/§2.5/§5.3/§7）
+-- key 约定：embedding_dim / vec_available / vec_backend / fts_rebuild_at / vec_rebuild_at /
+--           token_calibration / needs_attention …（value 一律 TEXT）
+CREATE TABLE schema_meta (
+  key   TEXT PRIMARY KEY,
+  value TEXT
+);
+
+upsertMeta:
+INSERT OR REPLACE INTO schema_meta (key, value) VALUES (?, ?);
+
+selectMeta:
+SELECT value FROM schema_meta WHERE key = ?;
+
+selectAllMeta:
+SELECT * FROM schema_meta;

@@ -1,0 +1,119 @@
+-- 记忆主表（DESIGN.md §3.2 + S4 embedded_at + S7 CHECK 白名单）
+CREATE TABLE memories (
+  id          TEXT PRIMARY KEY,          -- ULID
+  peer_id     TEXT NOT NULL REFERENCES peers(id),
+  kind        TEXT NOT NULL CHECK (kind IN ('episodic', 'semantic', 'procedural', 'user_model')),
+  content     TEXT NOT NULL,
+  confidence  TEXT NOT NULL CHECK (confidence IN ('user_stated', 'inferred', 'synthesized')),
+  status      TEXT NOT NULL DEFAULT 'active' CHECK (status IN ('active', 'superseded', 'archived', 'deleted')),
+  importance  REAL NOT NULL DEFAULT 0.5 CHECK (importance BETWEEN 0 AND 1),
+  created_at  INTEGER NOT NULL,
+  updated_at  INTEGER NOT NULL,
+  last_used_at INTEGER,
+  use_count   INTEGER NOT NULL DEFAULT 0,
+  superseded_by TEXT REFERENCES memories(id),
+  source_session TEXT REFERENCES sessions(id),
+  embedded_at INTEGER                    -- S4：向量同步状态；NULL=未嵌入
+);
+
+-- §2.2 索引清单（memories 段；partial index 每表仅一个，按文档只有 superseded_by 用 partial）
+CREATE INDEX idx_memories_peer_status      ON memories(peer_id, status);
+CREATE INDEX idx_memories_peer_kind_status ON memories(peer_id, kind, status);
+CREATE INDEX idx_memories_peer_updated     ON memories(peer_id, updated_at);
+CREATE INDEX idx_memories_superseded_by    ON memories(superseded_by) WHERE superseded_by IS NOT NULL;
+
+insertMemory:
+INSERT INTO memories (
+  id, peer_id, kind, content, confidence, status, importance,
+  created_at, updated_at, last_used_at, use_count, superseded_by, source_session, embedded_at
+) VALUES (?, ?, ?, ?, ?, 'active', ?, ?, ?, NULL, 0, NULL, ?, NULL);
+
+updateMemoryContent:
+UPDATE memories
+SET content = ?, updated_at = ?
+WHERE id = ?;
+
+updateMemoryConfidence:
+UPDATE memories
+SET confidence = ?, updated_at = ?
+WHERE id = ?;
+
+markSuperseded:
+UPDATE memories
+SET status = 'superseded', superseded_by = ?, updated_at = ?
+WHERE id = ?;
+
+markDeleted:
+UPDATE memories
+SET status = 'deleted', updated_at = ?
+WHERE id = ?;
+
+markEmbedded:
+UPDATE memories SET embedded_at = ? WHERE id = ?;
+
+touchUsage:
+UPDATE memories
+SET last_used_at = ?, use_count = use_count + 1
+WHERE id = ?;
+
+deleteMemoryCascade:
+DELETE FROM memories WHERE id = ?;
+
+selectMemory:
+SELECT * FROM memories WHERE id = ?;
+
+selectMemoriesByIds:
+SELECT * FROM memories WHERE id IN ?;
+
+selectMemoriesByPeerAll:
+SELECT * FROM memories WHERE peer_id = ? ORDER BY updated_at DESC;
+
+selectMemoriesByPeerStatus:
+SELECT * FROM memories WHERE peer_id = ? AND status = ? ORDER BY updated_at DESC;
+
+selectMemoriesByPeerKind:
+SELECT * FROM memories WHERE peer_id = ? AND kind = ? ORDER BY updated_at DESC;
+
+selectMemoriesByPeerStatusKind:
+SELECT * FROM memories WHERE peer_id = ? AND status = ? AND kind = ? ORDER BY updated_at DESC;
+
+selectByTags:
+SELECT DISTINCT m.* FROM memories m
+JOIN memory_tags t ON t.memory_id = m.id
+WHERE m.peer_id = ? AND m.status = 'active' AND t.tag IN ?
+ORDER BY m.updated_at DESC
+LIMIT ?;
+
+selectHighImportance:
+SELECT * FROM memories
+WHERE peer_id = ? AND status = 'active' AND importance >= ?
+ORDER BY updated_at DESC
+LIMIT ?;
+
+selectUnembedded:
+SELECT * FROM memories
+WHERE status = 'active' AND embedded_at IS NULL
+ORDER BY created_at ASC
+LIMIT ?;
+
+-- consolidation 候选（§3.4 时间窗规则需要 updated_at）
+selectActiveForPeer:
+SELECT * FROM memories WHERE peer_id = ? AND status = 'active';
+
+-- ---------- M3-C 记忆维护（自动遗忘/归档，MEMORY-DESIGN §3.5 T2 / DESIGN §6 第三阶段） ----------
+
+-- 自动归档候选：active、importance 低于上限、最后活跃时间早于 cutoff。
+-- 最后活跃时间 = last_used_at（NULL 回退 updated_at）；cutoff 由调用方传 now - idleThreshold。
+-- COALESCE 拆成 OR 双参形态（每个 ? 都直接挂在列比较上，生成参数名稳定）；
+-- updated_at 升序 = 最久未用优先，limit 截断。
+selectArchiveCandidates:
+SELECT * FROM memories
+WHERE status = 'active'
+  AND importance < ?
+  AND ((last_used_at IS NULL AND updated_at < ?) OR last_used_at < ?)
+ORDER BY updated_at ASC
+LIMIT ?;
+
+-- 归档：status→archived（updated_at 刷新；不动 last_used_at/use_count，保留使用痕迹）
+markArchived:
+UPDATE memories SET status = 'archived', updated_at = ? WHERE id = ?;

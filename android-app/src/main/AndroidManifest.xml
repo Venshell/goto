@@ -1,0 +1,32 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+
+    <uses-permission android:name="android.permission.INTERNET" />
+    <!-- 内嵌服务常驻（targetSdk 34+ 要求具体 type 并在运行时传入） -->
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_DATA_SYNC" />
+    <!-- 常驻通知（API 33+ 运行时授权，MainActivity 骨架已请求） -->
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+
+    <application
+        android:label="goto"
+        android:allowBackup="false"
+        android:usesCleartextTraffic="true">
+
+        <!-- 类名用绝对路径：AGP namespace 是 goto_.app（规避保留字），Kotlin 包名是 goto.app -->
+        <activity
+            android:name="goto.app.MainActivity"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity>
+
+        <service
+            android:name="goto.app.service.GotoForegroundService"
+            android:exported="false"
+            android:foregroundServiceType="dataSync" />
+    </application>
+
+</manifest>

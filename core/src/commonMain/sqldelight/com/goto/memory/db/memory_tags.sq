@@ -1,0 +1,23 @@
+-- 记忆标签（DESIGN.md §3.2 多对多；tag 检索走精确/前缀匹配，不进 FTS —— S1）
+CREATE TABLE memory_tags (
+  memory_id TEXT NOT NULL REFERENCES memories(id) ON DELETE CASCADE,
+  tag       TEXT NOT NULL,
+  PRIMARY KEY (memory_id, tag)
+);
+
+CREATE INDEX idx_memory_tags_tag ON memory_tags(tag);
+
+insertTag:
+INSERT OR IGNORE INTO memory_tags (memory_id, tag) VALUES (?, ?);
+
+deleteTagsForMemory:
+DELETE FROM memory_tags WHERE memory_id = ?;
+
+selectTagsForMemory:
+SELECT * FROM memory_tags WHERE memory_id = ?;
+
+selectTagsForMemories:
+SELECT * FROM memory_tags WHERE memory_id IN ?;
+
+selectByTag:
+SELECT * FROM memory_tags WHERE tag = ?;

@@ -1,0 +1,49 @@
+-- 实体与关系（M2 关系网络；M1 仅建表 + 基础查询，DESIGN.md §3.2 + S7 CHECK）
+CREATE TABLE entities (
+  id         TEXT PRIMARY KEY,
+  peer_id    TEXT NOT NULL,
+  name       TEXT NOT NULL,
+  type       TEXT NOT NULL CHECK (type IN ('person', 'project', 'concept', 'place', 'org')),
+  aliases    TEXT,                       -- JSON array
+  summary    TEXT,
+  created_at INTEGER NOT NULL
+);
+
+CREATE INDEX idx_entities_peer ON entities(peer_id);
+
+insertEntity:
+INSERT OR IGNORE INTO entities (id, peer_id, name, type, aliases, summary, created_at)
+VALUES (?, ?, ?, ?, ?, ?, ?);
+
+selectEntity:
+SELECT * FROM entities WHERE id = ?;
+
+-- ========== M2-B 追加（entity 前缀命名，防与其他实现者撞名） ==========
+
+entitySelectByNameExact:
+-- 名称精确匹配（lower() 两侧归一，大小写不敏感；中文无大小写影响，ASCII 场景足够）
+SELECT * FROM entities WHERE peer_id = ? AND lower(name) = lower(?) LIMIT 1;
+
+entitySelectByPeer:
+-- 该 peer 全量实体列表（created_at 升序，API 列表稳定输出）
+SELECT * FROM entities WHERE peer_id = ? ORDER BY created_at ASC, id ASC;
+
+entitySelectByPeerQuery:
+-- 列表/搜索：name 或 aliases 含查询串（SQLite LIKE 默认对 ASCII 大小写不敏感；
+-- aliases 为 JSON 数组文本，LIKE 兜底；通配符 % _ 原样透传即模糊语义，可接受）
+SELECT * FROM entities
+WHERE peer_id = ?
+  AND (name LIKE '%' || ? || '%'
+       OR (aliases IS NOT NULL AND aliases LIKE '%' || ? || '%'))
+ORDER BY created_at ASC, id ASC;
+
+entityUpdateAliases:
+-- 别名并入（匹配复用既有实体时合并 aliases；JSON 数组由调用方拼装）
+UPDATE entities SET aliases = ? WHERE id = ?;
+
+entityUpdateSummary:
+-- summary 更新（抽取阶段补充画像描述）
+UPDATE entities SET summary = ? WHERE id = ?;
+
+entityCountByPeer:
+SELECT COUNT(*) FROM entities WHERE peer_id = ?;

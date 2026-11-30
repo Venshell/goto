@@ -1,0 +1,43 @@
+-- 实体关系边（M2 正式化 §3.4 contradicts 标注；M1 建表预留，DESIGN.md §3.2）
+CREATE TABLE entity_edges (
+  from_entity     TEXT NOT NULL REFERENCES entities(id) ON DELETE CASCADE,
+  to_entity       TEXT NOT NULL REFERENCES entities(id) ON DELETE CASCADE,
+  relation        TEXT NOT NULL,         -- 自由文本如 "works_at" "likes"
+  evidence_memory TEXT REFERENCES memories(id) ON DELETE SET NULL,
+  updated_at      INTEGER NOT NULL,
+  PRIMARY KEY (from_entity, to_entity, relation)
+);
+
+-- ========== M2-B 追加（entity 前缀命名） ==========
+
+entityUpsertEdge:
+-- 幂等 upsert：主键 (from_entity, to_entity, relation)，冲突时整行替换
+-- （= 更新 evidence_memory + updated_at）。sqldelight sqlite_3_18 方言不支持
+-- ON CONFLICT DO UPDATE（3.24+），entity_edges 无子表引用，REPLACE 语义等价安全。
+REPLACE INTO entity_edges (from_entity, to_entity, relation, evidence_memory, updated_at)
+VALUES (?, ?, ?, ?, ?);
+
+entitySelectEdgesFrom:
+-- 邻接：以 from 方向出发的边
+SELECT * FROM entity_edges WHERE from_entity = ?;
+
+entitySelectEdgesTo:
+-- 邻接：以 to 方向指向的边（双向邻接图）
+SELECT * FROM entity_edges WHERE to_entity = ?;
+
+entitySelectEdge:
+-- 单条边存在性/幂等验证
+SELECT * FROM entity_edges
+WHERE from_entity = ? AND to_entity = ? AND relation = ?;
+
+entitySelectEdgesByPeer:
+-- 全图导出（neighbors 聚合 + Inspector 关系网络页）：peer 内全部实体间的边
+SELECT ee.*
+FROM entity_edges ee
+JOIN entities ef ON ef.id = ee.from_entity
+JOIN entities et ON et.id = ee.to_entity
+WHERE ef.peer_id = ? AND et.peer_id = ?
+ORDER BY ee.updated_at DESC;
+
+entityDeleteEdge:
+DELETE FROM entity_edges WHERE from_entity = ? AND to_entity = ? AND relation = ?;

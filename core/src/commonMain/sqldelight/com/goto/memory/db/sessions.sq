@@ -1,0 +1,47 @@
+-- 逻辑会话（DESIGN.md §3.1 + MEMORY-DESIGN S3 修正：幂等提取游标两列）
+CREATE TABLE sessions (
+  id          TEXT PRIMARY KEY,          -- ULID
+  peer_id     TEXT NOT NULL REFERENCES peers(id),
+  started_at  INTEGER NOT NULL,
+  last_msg_at INTEGER NOT NULL,
+  state       TEXT NOT NULL DEFAULT 'active' CHECK (state IN ('active', 'warm', 'archived')),
+  summary     TEXT,                      -- compact/归档时生成
+  extracted_upto_ts INTEGER,             -- S3：已提取消息上界（幂等游标，NULL=从未提取）
+  extracted_at  INTEGER                  -- S3：最近一次提取完成时间
+);
+
+CREATE INDEX idx_sessions_state_lmsg ON sessions(state, last_msg_at);
+
+insertSession:
+INSERT INTO sessions (id, peer_id, started_at, last_msg_at, state) VALUES (?, ?, ?, ?, 'active');
+
+selectSession:
+SELECT * FROM sessions WHERE id = ?;
+
+selectLatestForPeer:
+SELECT * FROM sessions WHERE peer_id = ? ORDER BY last_msg_at DESC LIMIT 1;
+
+selectSessionsByState:
+SELECT * FROM sessions WHERE state = ? ORDER BY last_msg_at DESC;
+
+selectAllSessions:
+SELECT * FROM sessions ORDER BY last_msg_at DESC;
+
+selectExpiredActive:
+SELECT * FROM sessions WHERE state = 'active' AND last_msg_at < ?;
+
+updateSessionState:
+UPDATE sessions SET state = ?, last_msg_at = COALESCE(?, last_msg_at) WHERE id = ?;
+
+updateSessionSummary:
+UPDATE sessions SET summary = ? WHERE id = ?;
+
+-- 幂等游标推进：仅新游标更大才生效（§3.5 防旧批次乱序回写）
+advanceExtractionCursor:
+UPDATE sessions
+SET extracted_upto_ts = ?, extracted_at = ?
+WHERE id = ? AND (extracted_upto_ts IS NULL OR extracted_upto_ts < ?);
+
+-- 消息落库联动：推进会话活跃时间（gateway Q11 状态机/ T2 兜底扫描基准）
+touchSession:
+UPDATE sessions SET last_msg_at = ? WHERE id = ? AND last_msg_at < ?;

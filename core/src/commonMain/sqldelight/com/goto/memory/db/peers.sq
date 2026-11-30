@@ -1,0 +1,13 @@
+-- 联系人（DESIGN.md §3.1；原始记录层，只追加）
+CREATE TABLE peers (
+  id            TEXT PRIMARY KEY,        -- ilink user id
+  display_name  TEXT,
+  created_at    INTEGER NOT NULL,
+  is_self       INTEGER NOT NULL DEFAULT 0
+);
+
+insertPeer:
+INSERT OR IGNORE INTO peers (id, display_name, created_at, is_self) VALUES (?, ?, ?, ?);
+
+selectPeer:
+SELECT * FROM peers WHERE id = ?;

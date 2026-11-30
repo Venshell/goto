@@ -1,0 +1,33 @@
+-- 原始消息（DESIGN.md §3.1；只追加，永不修改）
+CREATE TABLE messages (
+  id          TEXT PRIMARY KEY,          -- ULID
+  session_id  TEXT NOT NULL REFERENCES sessions(id),
+  peer_id     TEXT NOT NULL REFERENCES peers(id),
+  direction   TEXT NOT NULL,             -- inbound|outbound
+  msg_type    TEXT NOT NULL,             -- text|image|voice|file|system
+  content     TEXT,                      -- 文本内容或 ASR 转写
+  media_ref   TEXT,                      -- 本地文件路径/CDN 引用
+  ts          INTEGER NOT NULL,          -- 服务端时间
+  raw_json    TEXT                       -- 原始报文（审计用）
+);
+
+CREATE INDEX idx_messages_session ON messages(session_id, ts);
+CREATE INDEX idx_messages_peer_ts ON messages(peer_id, ts DESC);
+
+insertMessage:
+INSERT OR IGNORE INTO messages (id, session_id, peer_id, direction, msg_type, content, media_ref, ts, raw_json)
+VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?);
+
+selectBySessionRange:
+SELECT * FROM messages WHERE session_id = ? AND ts >= ? AND ts <= ? ORDER BY ts ASC;
+
+selectBySession:
+SELECT * FROM messages WHERE session_id = ? ORDER BY ts ASC;
+
+-- processor 组装批次上界检查（游标之后是否还有新消息）
+selectMaxTsInSession:
+SELECT MAX(ts) AS max_ts FROM messages WHERE session_id = ?;
+
+-- 消息存在性检查（memory_sources FK 安全写入用）
+selectMessageById:
+SELECT * FROM messages WHERE id = ?;

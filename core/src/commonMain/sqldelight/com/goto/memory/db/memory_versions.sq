@@ -1,0 +1,28 @@
+-- 历史版本（只追加、不覆盖旧观点，DESIGN.md §3.2 + S6 唯一约束）
+-- S8（M3-C）：change_kind 白名单追加 'maintenance'（自动归档维护动作），
+-- v1 老库经 2.sqm 重建表迁移，白名单两端（.sq 全量 / 迁移终态）保持一致。
+CREATE TABLE memory_versions (
+  id          TEXT PRIMARY KEY,
+  memory_id   TEXT NOT NULL REFERENCES memories(id) ON DELETE CASCADE,
+  version_no  INTEGER NOT NULL,
+  content     TEXT NOT NULL,
+  confidence  TEXT NOT NULL CHECK (confidence IN ('user_stated', 'inferred', 'synthesized')),
+  change_kind TEXT NOT NULL CHECK (change_kind IN ('created', 'updated', 'merged', 'conflict_resolved', 'retracted', 'maintenance')),
+  change_note TEXT,
+  created_at  INTEGER NOT NULL,
+  actor       TEXT NOT NULL
+);
+
+CREATE UNIQUE INDEX uq_memory_versions ON memory_versions(memory_id, version_no);
+
+insertVersion:
+INSERT INTO memory_versions (
+  id, memory_id, version_no, content, confidence, change_kind, change_note, created_at, actor
+) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?);
+
+-- 版本号原子分配（并发追加不打架）
+nextVersionNo:
+SELECT COALESCE(MAX(version_no), 0) + 1 AS next_no FROM memory_versions WHERE memory_id = ?;
+
+selectVersionsForMemory:
+SELECT * FROM memory_versions WHERE memory_id = ? ORDER BY version_no ASC;

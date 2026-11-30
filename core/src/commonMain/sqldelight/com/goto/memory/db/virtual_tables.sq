@@ -1,0 +1,20 @@
+-- FTS5 external content 全文索引（MEMORY-DESIGN S1/S2 修正形态，§2.3）
+--
+-- 与 DESIGN.md §3.2 原文的差异（S1）：
+--   `content=''` 是 contentless 模式（不能 rebuild、删除受限）——
+--   修正为真正的 external content：content='memories', content_rowid='rowid'，只索引 content 一列。
+-- tag 检索走 memory_tags 精确/前缀匹配，不进 FTS（S1：tags 不进全文索引）。
+--
+-- 同步策略（§2.3）：store 层显式同步，不用触发器。三同步点：
+--   ① 新建：INSERT INTO memory_fts(rowid, content) VALUES(:rowid, :content) —— 与记忆写入同事务；
+--   ② 硬删：INSERT INTO memory_fts(memory_fts, rowid, content) VALUES('delete', :rowid, :old_content)；
+--   ③ 编辑：先 ② 后 ① 配对执行。
+-- status 变化不同步 FTS：检索 SQL 一律 JOIN memories WHERE status='active' 过滤。
+--
+-- DML 与 MATCH 查询（bm25/snippet/rebuild）包含 FTS5 特殊语法，
+-- 由 JvmSearchIndexStore 手写执行（SQLDelight 对虚拟表语句解析受限），见 jvmMain/store。
+CREATE VIRTUAL TABLE memory_fts USING fts5(
+  content,
+  content='memories', content_rowid='rowid',
+  tokenize='trigram'
+);

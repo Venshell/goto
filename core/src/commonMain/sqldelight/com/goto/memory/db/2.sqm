@@ -1,0 +1,27 @@
+-- S8（M3-C 自动归档）：memory_versions.change_kind 白名单放宽，追加 'maintenance'
+-- （MaintenanceJob 自动归档动作，actor='maintenance'）。
+-- 重建表保留全部既有版本链数据；唯一索引随表重建。
+-- 注意：本迁移终态必须与 memory_versions.sq 的 CREATE TABLE 保持一致。
+
+DROP INDEX IF EXISTS uq_memory_versions;
+
+ALTER TABLE memory_versions RENAME TO memory_versions_v1;
+
+CREATE TABLE memory_versions (
+  id          TEXT PRIMARY KEY,
+  memory_id   TEXT NOT NULL REFERENCES memories(id) ON DELETE CASCADE,
+  version_no  INTEGER NOT NULL,
+  content     TEXT NOT NULL,
+  confidence  TEXT NOT NULL CHECK (confidence IN ('user_stated', 'inferred', 'synthesized')),
+  change_kind TEXT NOT NULL CHECK (change_kind IN ('created', 'updated', 'merged', 'conflict_resolved', 'retracted', 'maintenance')),
+  change_note TEXT,
+  created_at  INTEGER NOT NULL,
+  actor       TEXT NOT NULL
+);
+
+INSERT INTO memory_versions (id, memory_id, version_no, content, confidence, change_kind, change_note, created_at, actor)
+SELECT id, memory_id, version_no, content, confidence, change_kind, change_note, created_at, actor FROM memory_versions_v1;
+
+DROP TABLE memory_versions_v1;
+
+CREATE UNIQUE INDEX uq_memory_versions ON memory_versions(memory_id, version_no);

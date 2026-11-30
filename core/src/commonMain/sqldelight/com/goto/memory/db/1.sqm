@@ -1,0 +1,150 @@
+-- 迁移基线（v1 = M1/M2 交付形态的全量 schema）。
+--
+-- 背景：M1 起步时 schema 直接由 .sq 定义（无迁移文件）；M3-C 追加 2.sqm 起，
+-- SQLDelight 迁移链必须能从空库完整重放（1.sqm → 2.sqm → …），
+-- 因此 1.sqm 固化 v1 全量 DDL（与 v1 时代各 .sq 的 CREATE 语句逐字一致，
+-- memory_versions.change_kind 白名单为 v1 旧值——'maintenance' 由 2.sqm 放宽）。
+--
+-- 注意：新增 .sqm 时必须保持「迁移终态 == .sq 定义态」。
+
+CREATE TABLE peers (
+  id            TEXT PRIMARY KEY,
+  display_name  TEXT,
+  created_at    INTEGER NOT NULL,
+  is_self       INTEGER NOT NULL DEFAULT 0
+);
+
+CREATE TABLE sessions (
+  id          TEXT PRIMARY KEY,
+  peer_id     TEXT NOT NULL REFERENCES peers(id),
+  started_at  INTEGER NOT NULL,
+  last_msg_at INTEGER NOT NULL,
+  state       TEXT NOT NULL DEFAULT 'active' CHECK (state IN ('active', 'warm', 'archived')),
+  summary     TEXT,
+  extracted_upto_ts INTEGER,
+  extracted_at  INTEGER
+);
+
+CREATE INDEX idx_sessions_state_lmsg ON sessions(state, last_msg_at);
+
+CREATE TABLE messages (
+  id          TEXT PRIMARY KEY,
+  session_id  TEXT NOT NULL REFERENCES sessions(id),
+  peer_id     TEXT NOT NULL REFERENCES peers(id),
+  direction   TEXT NOT NULL,
+  msg_type    TEXT NOT NULL,
+  content     TEXT,
+  media_ref   TEXT,
+  ts          INTEGER NOT NULL,
+  raw_json    TEXT
+);
+
+CREATE INDEX idx_messages_session ON messages(session_id, ts);
+CREATE INDEX idx_messages_peer_ts ON messages(peer_id, ts DESC);
+
+CREATE TABLE memories (
+  id          TEXT PRIMARY KEY,
+  peer_id     TEXT NOT NULL REFERENCES peers(id),
+  kind        TEXT NOT NULL CHECK (kind IN ('episodic', 'semantic', 'procedural', 'user_model')),
+  content     TEXT NOT NULL,
+  confidence  TEXT NOT NULL CHECK (confidence IN ('user_stated', 'inferred', 'synthesized')),
+  status      TEXT NOT NULL DEFAULT 'active' CHECK (status IN ('active', 'superseded', 'archived', 'deleted')),
+  importance  REAL NOT NULL DEFAULT 0.5 CHECK (importance BETWEEN 0 AND 1),
+  created_at  INTEGER NOT NULL,
+  updated_at  INTEGER NOT NULL,
+  last_used_at INTEGER,
+  use_count   INTEGER NOT NULL DEFAULT 0,
+  superseded_by TEXT REFERENCES memories(id),
+  source_session TEXT REFERENCES sessions(id),
+  embedded_at INTEGER
+);
+
+CREATE INDEX idx_memories_peer_status      ON memories(peer_id, status);
+CREATE INDEX idx_memories_peer_kind_status ON memories(peer_id, kind, status);
+CREATE INDEX idx_memories_peer_updated     ON memories(peer_id, updated_at);
+CREATE INDEX idx_memories_superseded_by    ON memories(superseded_by) WHERE superseded_by IS NOT NULL;
+
+CREATE TABLE memory_tags (
+  memory_id TEXT NOT NULL REFERENCES memories(id) ON DELETE CASCADE,
+  tag       TEXT NOT NULL,
+  PRIMARY KEY (memory_id, tag)
+);
+
+CREATE INDEX idx_memory_tags_tag ON memory_tags(tag);
+
+CREATE TABLE memory_sources (
+  memory_id  TEXT NOT NULL REFERENCES memories(id) ON DELETE CASCADE,
+  message_id TEXT NOT NULL REFERENCES messages(id) ON DELETE CASCADE,
+  PRIMARY KEY (memory_id, message_id)
+);
+
+CREATE INDEX idx_memory_sources_message ON memory_sources(message_id);
+
+-- v1 白名单（无 'maintenance'；2.sqm 放宽）
+CREATE TABLE memory_versions (
+  id          TEXT PRIMARY KEY,
+  memory_id   TEXT NOT NULL REFERENCES memories(id) ON DELETE CASCADE,
+  version_no  INTEGER NOT NULL,
+  content     TEXT NOT NULL,
+  confidence  TEXT NOT NULL CHECK (confidence IN ('user_stated', 'inferred', 'synthesized')),
+  change_kind TEXT NOT NULL CHECK (change_kind IN ('created', 'updated', 'merged', 'conflict_resolved', 'retracted')),
+  change_note TEXT,
+  created_at  INTEGER NOT NULL,
+  actor       TEXT NOT NULL
+);
+
+CREATE UNIQUE INDEX uq_memory_versions ON memory_versions(memory_id, version_no);
+
+CREATE TABLE memory_usage_log (
+  id         TEXT PRIMARY KEY,
+  memory_id  TEXT NOT NULL REFERENCES memories(id) ON DELETE CASCADE,
+  used_in    TEXT NOT NULL CHECK (used_in IN ('injection', 'tool_query', 'inspection')),
+  session_id TEXT,
+  score      REAL,
+  ts         INTEGER NOT NULL
+);
+
+CREATE INDEX idx_usage_memory_ts ON memory_usage_log(memory_id, ts DESC);
+CREATE INDEX idx_usage_session   ON memory_usage_log(session_id);
+
+CREATE TABLE schema_meta (
+  key   TEXT PRIMARY KEY,
+  value TEXT
+);
+
+CREATE TABLE entities (
+  id         TEXT PRIMARY KEY,
+  peer_id    TEXT NOT NULL,
+  name       TEXT NOT NULL,
+  type       TEXT NOT NULL CHECK (type IN ('person', 'project', 'concept', 'place', 'org')),
+  aliases    TEXT,
+  summary    TEXT,
+  created_at INTEGER NOT NULL
+);
+
+CREATE INDEX idx_entities_peer ON entities(peer_id);
+
+CREATE TABLE entity_edges (
+  from_entity     TEXT NOT NULL REFERENCES entities(id) ON DELETE CASCADE,
+  to_entity       TEXT NOT NULL REFERENCES entities(id) ON DELETE CASCADE,
+  relation        TEXT NOT NULL,
+  evidence_memory TEXT REFERENCES memories(id) ON DELETE SET NULL,
+  updated_at      INTEGER NOT NULL,
+  PRIMARY KEY (from_entity, to_entity, relation)
+);
+
+CREATE TABLE memory_entities (
+  memory_id TEXT NOT NULL REFERENCES memories(id) ON DELETE CASCADE,
+  entity_id TEXT NOT NULL,
+  role      TEXT,
+  PRIMARY KEY (memory_id, entity_id)
+);
+
+CREATE INDEX idx_memory_entities_entity ON memory_entities(entity_id);
+
+-- FTS5 external content（§2.3；DML/MATCH 由 jvmMain 手写 JDBC 执行，不经 SQLDelight）
+CREATE VIRTUAL TABLE memory_fts USING fts5(
+  content,
+  content='memories', content_rowid='rowid',
+  tokenize='trigram'
+);

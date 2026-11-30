@@ -1,0 +1,59 @@
+-- 记忆-实体关联（M2；M1 建表预留，DESIGN.md §3.2）
+-- M2-A 修正：entity_id 不再声明 REFERENCES entities(id)——mark_conflict 冲突标注按
+-- M2-CONTRACT 的简化形态把「对方记忆 id」直接当实体键写入（role='contradicts' 自指对，
+-- 双向两行），而 memories.id 不在 entities 表中，保留该 FK 会在 foreign_keys=ON 下拒绝写入。
+-- 对实体网络（M2-B）的影响：写入真实实体 id 的行为不变；JOIN entities 的查询天然不会命中
+-- 冲突自指行（entity_id 无对应实体行）。任一侧记忆被硬删时，memory_id 一侧的 FK 级联仍会
+-- 清理对应行；残留行由查询侧的存在性过滤兜底（见 JdbcMemoryStore.findConflictingIds）。
+CREATE TABLE memory_entities (
+  memory_id TEXT NOT NULL REFERENCES memories(id) ON DELETE CASCADE,
+  entity_id TEXT NOT NULL,               -- M2-B：实体 id；M2-A 冲突自指对：对方记忆 id
+  role      TEXT,                        -- about|mentions|contradicts
+  PRIMARY KEY (memory_id, entity_id)
+);
+
+CREATE INDEX idx_memory_entities_entity ON memory_entities(entity_id);
+
+-- M2-A：mark_conflict 双向标注（幂等；调用方写 (a,b) 与 (b,a) 两行 role='contradicts'）
+insertMemoryEntity:
+INSERT OR IGNORE INTO memory_entities (memory_id, entity_id, role)
+VALUES (?, ?, ?);
+
+-- 某记忆的全部实体关联行（含 role；审计/Inspector/M2-B 消费用）
+selectMemoryEntitiesForMemory:
+SELECT * FROM memory_entities WHERE memory_id = ?;
+
+-- 冲突双向查询（M2-A）：role='contradicts' 且任一列命中即返回原始对
+-- （from=memoryId OR to=memoryId 语义；残留行的存在性过滤在实现层做）
+selectContradictLinksRaw:
+SELECT memory_id, entity_id FROM memory_entities
+WHERE role = 'contradicts' AND (memory_id = ? OR entity_id = ?);
+
+-- 某 peer 下的冲突对（审计/Inspector）：两侧 JOIN memories 保证两侧都存在且同 peer
+selectConflictPairsByPeer:
+SELECT me.memory_id, me.entity_id
+FROM memory_entities me
+JOIN memories m1 ON m1.id = me.memory_id
+JOIN memories m2 ON m2.id = me.entity_id
+WHERE me.role = 'contradicts' AND m1.peer_id = ? AND m2.peer_id = ?;
+
+-- ========== M2-B 消费的实体关联查询（JdbcEntityStore.kt 已按这些名称调用；
+-- 由 M2-A 一并补齐于本文件（store 层 .sq 归属），M2-B 的 Kotlin 文件未改动） ==========
+
+entityInsertMemoryEntity:
+-- 幂等写入记忆-实体关联（真实实体 id；M2-B linkMemory 用）
+INSERT OR IGNORE INTO memory_entities (memory_id, entity_id, role)
+VALUES (?, ?, ?);
+
+entitySelectByMemory:
+-- 某记忆的实体关联 JOIN 实体表（列形：entity_id, role, id, peer_id, name, type,
+-- aliases, summary, created_at——JdbcEntityStore.entitiesOfMemory 按此消费；
+-- 冲突自指行的 entity_id 无对应实体行，JOIN 天然过滤，不进入实体视图）
+SELECT me.entity_id, me.role, e.*
+FROM memory_entities me
+JOIN entities e ON e.id = me.entity_id
+WHERE me.memory_id = ?;
+
+entitySelectByEntity:
+-- 实体反向检索（idx_memory_entities_entity）：某实体关联的全部记忆
+SELECT memory_id, role FROM memory_entities WHERE entity_id = ?;

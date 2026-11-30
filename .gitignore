@@ -1,0 +1,12 @@
+.gradle/
+build/
+out/
+local.properties
+.idea/
+*.iml
+data/
+*.log
+research/
+sillytavern/
+!gradle/wrapper/gradle-wrapper.jar
+*.apk.idsig

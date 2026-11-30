@@ -1,0 +1,22 @@
+-- 记忆来源：一条记忆来自哪些消息（可追溯「你为什么认为…」，DESIGN.md §3.2）
+CREATE TABLE memory_sources (
+  memory_id  TEXT NOT NULL REFERENCES memories(id) ON DELETE CASCADE,
+  message_id TEXT NOT NULL REFERENCES messages(id) ON DELETE CASCADE,
+  PRIMARY KEY (memory_id, message_id)
+);
+
+CREATE INDEX idx_memory_sources_message ON memory_sources(message_id);
+
+insertSource:
+INSERT OR IGNORE INTO memory_sources (memory_id, message_id) VALUES (?, ?);
+
+deleteSourcesForMemory:
+DELETE FROM memory_sources WHERE memory_id = ?;
+
+-- §6.5 provenance：来源消息 JOIN 出时间与会话，按消息时间升序
+selectSourcesWithMessages:
+SELECT ms.message_id, msg.session_id, msg.ts, msg.content
+FROM memory_sources ms
+JOIN messages msg ON msg.id = ms.message_id
+WHERE ms.memory_id = ?
+ORDER BY msg.ts ASC;
