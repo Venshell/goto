@@ -23,11 +23,10 @@ import kotlinx.coroutines.withContext
 
 private val log = Logger.withTag("memory")
 
-/** memory_entities.role 的冲突标注值（M2-A mark_conflict）。 */
-internal const val ROLE_CONTRADICTS = "contradicts"
-
-/** 维护动作的版本链 actor（M3-C 自动归档）。 */
-internal const val ACTOR_MAINTENANCE = "maintenance"
+/**
+ * memory_entities.role 的冲突标注值与维护 actor 常量已上移到 commonMain
+ * （[ROLE_CONTRADICTS] / [ACTOR_MAINTENANCE]），Android 侧共用同一取值。
+ */
 
 /**
  * MemoryStore JVM 实现。
@@ -398,76 +397,10 @@ class JdbcMemoryStore(
         }
 }
 
-/**
- * ConflictLookupPort 正式实现（M2-CONTRACT：落点 memory_entities(role='contradicts') 双向查询，
- * 适配器放 store 层）。宿主装配：`ConflictLookupPortImpl(jdbcMemoryStore)`。
- * 基于 [MemoryStore.findConflictingIds] 端口方法而非具体 JDBC 类，fake store 测试亦可复用。
- */
-class ConflictLookupPortImpl(
-    private val store: MemoryStore,
-) : com.goto.memory.retriever.ConflictLookupPort {
-    override suspend fun findConflictIds(memoryId: String): List<String> =
-        store.findConflictingIds(MemoryId(memoryId)).map { it.value }
-}
+// ConflictLookupPortImpl 已上移到 commonMain（ConflictLookupPortImpl.kt），
+// 因为它只依赖 MemoryStore 端口、与平台无关，Android 侧复用同一实现。
 
-// ---------- 行映射（store/mapping 职责，M1 内联在此） ----------
+// ---------- 行映射与枚举转换已上移到 commonMain（StoreMapping.kt）----------
+// 原因：Android 侧 AndroidMemoryStore 复用同一套映射规则，避免两个平台对
+// 枚举字面量理解不一致导致数据「跨平台消失」。此处不再重复定义。
 
-internal fun MemoryKind.dbName() = when (this) {
-    MemoryKind.EPISODIC -> "episodic"
-    MemoryKind.SEMANTIC -> "semantic"
-    MemoryKind.PROCEDURAL -> "procedural"
-    MemoryKind.USER_MODEL -> "user_model"
-}
-
-internal fun Confidence.dbName() = when (this) {
-    Confidence.USER_STATED -> "user_stated"
-    Confidence.INFERRED -> "inferred"
-    Confidence.SYNTHESIZED -> "synthesized"
-}
-
-internal fun MemoryStatus.dbName() = when (this) {
-    MemoryStatus.ACTIVE -> "active"
-    MemoryStatus.SUPERSEDED -> "superseded"
-    MemoryStatus.ARCHIVED -> "archived"
-    MemoryStatus.DELETED -> "deleted"
-}
-
-internal fun String.toKind(): MemoryKind = when (this) {
-    "episodic" -> MemoryKind.EPISODIC
-    "semantic" -> MemoryKind.SEMANTIC
-    "procedural" -> MemoryKind.PROCEDURAL
-    "user_model" -> MemoryKind.USER_MODEL
-    else -> throw IllegalArgumentException("unknown kind: $this")
-}
-
-internal fun String.toConfidence(): Confidence = when (this) {
-    "user_stated" -> Confidence.USER_STATED
-    "inferred" -> Confidence.INFERRED
-    "synthesized" -> Confidence.SYNTHESIZED
-    else -> throw IllegalArgumentException("unknown confidence: $this")
-}
-
-internal fun String.toStatus(): MemoryStatus = when (this) {
-    "active" -> MemoryStatus.ACTIVE
-    "superseded" -> MemoryStatus.SUPERSEDED
-    "archived" -> MemoryStatus.ARCHIVED
-    "deleted" -> MemoryStatus.DELETED
-    else -> throw IllegalArgumentException("unknown status: $this")
-}
-
-internal fun Memories.toModel(tags: Set<String> = emptySet()): Memory = Memory(
-    id = MemoryId(id),
-    peerId = CorePeerId(peer_id),
-    kind = kind.toKind(),
-    content = content,
-    confidence = confidence.toConfidence(),
-    status = status.toStatus(),
-    importance = importance.toFloat(),
-    createdAt = created_at,
-    updatedAt = updated_at,
-    lastUsedAt = last_used_at,
-    useCount = use_count.toInt(),
-    supersededBy = superseded_by?.let(::MemoryId),
-    sourceSession = source_session?.let(::SessionId),
-    embeddedAt = embedded_at,
-)

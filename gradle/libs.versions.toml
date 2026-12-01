@@ -6,6 +6,7 @@ coroutines = "1.10.1"
 serialization = "1.8.0"
 kermit = "2.0.5"
 sqldelight = "2.0.2"
+androidx-sqlite = "2.4.0"
 sqlite-jdbc = "3.50.3.0"
 androidx-compose-bom = "2024.12.01"
 activity-compose = "1.9.3"
@@ -13,6 +14,9 @@ navigation-compose = "2.8.5"
 lifecycle = "2.8.7"
 coil = "2.7.0"
 zxing = "3.5.3"
+robolectric = "4.14.1"
+androidx-junit = "1.2.1"
+androidx-test-runner = "1.6.2"
 
 [libraries]
 kotlinx-coroutines-core = { module = "org.jetbrains.kotlinx:kotlinx-coroutines-core", version.ref = "coroutines" }
@@ -30,6 +34,10 @@ sqldelight-runtime = { module = "app.cash.sqldelight:runtime", version.ref = "sq
 sqldelight-coroutines = { module = "app.cash.sqldelight:coroutines-extensions", version.ref = "sqldelight" }
 sqldelight-jvm-driver = { module = "app.cash.sqldelight:sqlite-driver", version.ref = "sqldelight" }
 sqldelight-android-driver = { module = "app.cash.sqldelight:android-driver", version.ref = "sqldelight" }
+# sqlite-framework：FrameworkSQLiteOpenHelperFactory（Android 侧自建 open helper，
+# 以保证 FTS 手写 SQL 与 SQLDelight 事务共用同一条连接）。android-driver 只以 runtime 引入它，
+# 这里显式提升为 compile 依赖。
+androidx-sqlite-framework = { module = "androidx.sqlite:sqlite-framework", version.ref = "androidx-sqlite" }
 sqlite-jdbc = { module = "org.xerial:sqlite-jdbc", version.ref = "sqlite-jdbc" }
 # ---- Compose 管理端（M3-B 引用；ui/foundation/material3 等无版本，随 BOM 对齐） ----
 androidx-compose-bom = { module = "androidx.compose:compose-bom", version.ref = "androidx-compose-bom" }
@@ -44,6 +52,11 @@ lifecycle-runtime-compose = { module = "androidx.lifecycle:lifecycle-runtime-com
 coil-compose = { module = "io.coil-kt:coil-compose", version.ref = "coil" }
 # ---- 手机端 iLink 登录：本地二维码生成（离线，不联网） ----
 zxing-core = { module = "com.google.zxing:core", version.ref = "zxing" }
+# ---- Android store 单元测试：Robolectric 提供真实 SQLite + SupportSQLiteDatabase ----
+robolectric = { module = "org.robolectric:robolectric", version.ref = "robolectric" }
+# 插桩测试（真机/模拟器）JUnit runner
+androidx-junit = { module = "androidx.test.ext:junit", version.ref = "androidx-junit" }
+androidx-test-runner = { module = "androidx.test:runner", version.ref = "androidx-test-runner" }
 
 [plugins]
 kotlin-multiplatform = { id = "org.jetbrains.kotlin.multiplatform", version.ref = "kotlin" }

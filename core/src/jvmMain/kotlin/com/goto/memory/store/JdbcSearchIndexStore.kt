@@ -54,12 +54,9 @@ class JdbcSearchIndexStore(
             lastWasFallback = false
             return@withContext emptyList()
         }
-        // trigram 下限：查询词项按空白拆分后全部 <3 字符 → LIKE 回退（§2.3 短查询回退）
-        val effectiveLen = cleaned.codePointCount(0, cleaned.length)
-        val longestTerm = cleaned.split(Regex("\\s+"))
-            .filter { it.isNotBlank() }
-            .maxOfOrNull { it.codePointCount(0, it.length) } ?: 0
-        if (effectiveLen < 3 || longestTerm < 3) {
+        // trigram 下限：整体或最长词项 <3 字符 → LIKE 回退（§2.3 短查询回退）。
+        // 判定规则与 Android 实现共用 FtsQuery，避免两份副本漂移。
+        if (FtsQuery.needsLikeFallback(cleaned)) {
             lastWasFallback = true
             return@withContext fts.searchLike(peerId.value, cleaned, kind?.dbName(), limit)
                 .map { SearchIndexStore.FtsHit(MemoryId(it.memoryId), it.rank, it.snippet) }
@@ -236,24 +233,14 @@ class JdbcSearchIndexStore(
     // ---------- 内部 ----------
 
     /**
-     * 构造 FTS5 MATCH 表达式：按空白拆词，每词加双引号短语（trigram 下即子串匹配），
-     * 词间 AND。trigram 最小单元是 3 字符——<3 字符词项永不命中，直接丢弃
-     * （若全部词项都 <3 字符返回 null，调用方走 LIKE 回退）。
+     * 构造 FTS5 MATCH 表达式（委托 [FtsQuery]，与 Android 实现共用同一份规则）。
+     * 按空白拆词，每词加双引号短语（trigram 下即子串匹配），词间 AND；
+     * <3 字符词项直接丢弃，全部丢弃时返回 null（调用方走 LIKE 回退）。
      */
-    internal fun buildMatchExpr(query: String): String? {
-        val terms = query.trim().split(Regex("\\s+"))
-            .filter { it.isNotBlank() && it.codePointCount(0, it.length) >= 3 }
-        if (terms.isEmpty()) return null
-        return terms.joinToString(" AND ") { term ->
-            "\"" + term.replace("\"", "\"\"") + "\""
-        }
-    }
+    internal fun buildMatchExpr(query: String): String? = FtsQuery.buildMatchExpr(query)
 
     /** §4 bm25 归一：bm25 越负匹配越好 → |x|/(|x|+1) 单调映射到 (0,1]。 */
-    internal fun normalizeBm25(bm25: Double): Float {
-        val abs = kotlin.math.abs(bm25)
-        return (abs / (abs + 1.0)).toFloat()
-    }
+    internal fun normalizeBm25(bm25: Double): Float = FtsQuery.normalizeBm25(bm25)
 
     private fun setFloatArray(ps: java.sql.PreparedStatement, idx: Int, arr: FloatArray) {
         // sqlite-vec 接受 little-endian float32 blob

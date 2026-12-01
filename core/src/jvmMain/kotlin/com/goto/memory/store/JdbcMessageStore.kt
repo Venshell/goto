@@ -114,23 +114,5 @@ class JdbcMessageStore(private val db: AppDatabase) : MessageStore {
         }
 }
 
-internal fun com.goto.memory.db.Messages.toModel() = ChatMessage(
-    id = MessageId(id),
-    sessionId = SessionId(session_id),
-    peerId = CorePeerId(peer_id),
-    direction = direction,
-    msgType = msg_type,
-    content = content,
-    ts = ts,
-)
-
-internal fun com.goto.memory.db.Sessions.toInfo() = MessageStore.SessionInfo(
-    id = SessionId(id),
-    peerId = CorePeerId(peer_id),
-    startedAt = started_at,
-    lastMsgAt = last_msg_at,
-    state = state,
-    summary = summary,
-    extractedUptoTs = extracted_upto_ts,
-    extractedAt = extracted_at,
-)
+// 行映射（Messages.toModel / Sessions.toInfo）已上移到 commonMain 的 StoreMapping.kt，
+// 与 AndroidMessageStore 共用同一套规则。

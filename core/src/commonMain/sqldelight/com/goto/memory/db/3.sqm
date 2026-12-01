@@ -1,0 +1,21 @@
+-- 向量 BLOB 普通表（跨平台零原生依赖形态）。
+--
+-- 背景：memory_vec 是 sqlite-vec 虚拟表，Android 无法加载该原生扩展，
+-- 手机端因此只能当管理端、无法本地跑记忆引擎。本迁移引入普通表形态，
+-- 让「向量落盘 + 暴力余弦检索」成为全平台可用的底线能力。
+--
+-- 注意：本迁移终态必须与 memory_vec_blob.sq 的 CREATE 语句保持一致
+-- （同 2.sqm 的铁律：迁移终态 == .sq 定义态）。
+
+CREATE TABLE IF NOT EXISTS memory_vec_blob (
+  memory_id TEXT PRIMARY KEY,
+  peer_id   TEXT NOT NULL,
+  embedding BLOB NOT NULL,
+  dim       INTEGER NOT NULL
+);
+
+CREATE INDEX IF NOT EXISTS idx_vec_blob_peer ON memory_vec_blob(peer_id);
+
+-- 后端标记：运维据此识别当前生效的向量形态（blob_table / text_pk / rowid）。
+-- 已存在的 vec_backend（sqlite-vec 形态）不覆盖——桌面端仍优先用原生 KNN。
+INSERT OR IGNORE INTO schema_meta(key, value) VALUES ('vec_backend_blob', 'blob_table');

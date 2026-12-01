@@ -1,0 +1,42 @@
+-- 向量 BLOB 普通表（跨平台零原生依赖形态，MEMORY-DESIGN §2.4 降级方案）
+--
+-- 背景：memory_vec 是 sqlite-vec 虚拟表（vec0），需要各平台原生库
+-- （Windows .dll / Android arm64 .so）。Android 侧无法加载该扩展，
+-- 故提供本表作为**纯 Kotlin 可用的落盘形态**：
+--   - 存：向量按小端 IEEE-754 float32 编码为 BLOB（见 FloatArrayCodec）；
+--   - 查：按 peer 整批载入内存，由 VectorIndex + VectorKernel 做暴力余弦扫描。
+--
+-- 与 memory_vec（虚拟表）的关系：两者语义一致、互不依赖，由 VectorStore 实现选择：
+--   - 桌面 JVM 可选 sqlite-vec（原生 KNN，百万级）
+--   - 全平台默认走本表（十万级以内性能足够，单人库典型量级远低于此）
+--
+-- dim 列冗余存放维度：既便于快速判维度（免解码 BLOB），也用于识别「换嵌入模型后
+-- 未重建」的历史脏数据——出现多种 dim 时 dim() 返回 0 让上层按不可用降级。
+CREATE TABLE memory_vec_blob (
+  memory_id TEXT PRIMARY KEY,           -- 对应 memories.id（ULID）
+  peer_id   TEXT NOT NULL,              -- KNN 分区隔离（Q1 多 peer 互不串扰）
+  embedding BLOB NOT NULL,              -- 小端 float32 数组，长度 = dim * 4
+  dim       INTEGER NOT NULL            -- 向量维度（768 为默认）
+);
+
+-- KNN 按 peer 整批扫描（allFor 的主路径）
+CREATE INDEX idx_vec_blob_peer ON memory_vec_blob(peer_id);
+
+-- ---------- BlobTableVectorStore 使用（VectorStore.kotlin 侧调用） ----------
+
+upsertVectorBlob:
+INSERT OR REPLACE INTO memory_vec_blob(memory_id, peer_id, embedding, dim) VALUES (?, ?, ?, ?);
+
+deleteVectorBlob:
+DELETE FROM memory_vec_blob WHERE memory_id = ?;
+
+-- 某 peer 的全部向量（暴力扫描入口）
+selectVectorsForPeer:
+SELECT memory_id, embedding FROM memory_vec_blob WHERE peer_id = ?;
+
+-- 维度探测：最多取两个不同值即可判定是否混维（见 BlobTableVectorStore.dim）
+selectDistinctVectorDims:
+SELECT DISTINCT dim FROM memory_vec_blob LIMIT 2;
+
+countVectorBlobs:
+SELECT count(*) FROM memory_vec_blob;

@@ -31,6 +31,11 @@ kotlin {
             // Android 侧驱动走系统 SQLite（API 26+ 自带 FTS5；trigram 需 API 33+，
             // 降级/记录策略见 androidMain DriverFactory.android.kt）
             implementation(libs.sqldelight.android.driver)
+            // 自建 open helper 用（与 android-driver 的 runtime 传递依赖同版本）
+            implementation(libs.androidx.sqlite.framework)
+            // Android 没有 java.net.http.HttpClient → LLM 客户端改走 Ktor CIO
+            implementation(libs.ktor.client.core)
+            implementation(libs.ktor.client.cio)
         }
         commonTest.dependencies {
             implementation(kotlin("test"))
@@ -38,6 +43,22 @@ kotlin {
         }
         jvmTest.dependencies {
             implementation(libs.sqldelight.jvm.driver)
+        }
+        // Android 单元测试：Robolectric 提供真实 SQLite（androidx.sqlite 的
+        // FrameworkSQLiteOpenHelper 跑在 JVM 上），用于验证 SupportSQLiteDatabase
+        // 手写 SQL（FTS 三同步点、事务一致性、BLOB 向量表）真的能跑，而不只是能编译。
+        androidUnitTest.dependencies {
+            implementation(kotlin("test"))
+            implementation(libs.kotlinx.coroutines.test)
+            implementation(libs.robolectric)
+        }
+        // 真机/模拟器插桩测试：只有框架自己的 libsqlite.so 才能回答
+        // 「FTS5 / trigram 在真实 Android 上是否可用」（Robolectric 与系统 sqlite3 CLI 都不含 FTS5）
+        androidInstrumentedTest.dependencies {
+            implementation(kotlin("test"))
+            implementation(libs.kotlinx.coroutines.test)
+            implementation(libs.androidx.junit)
+            implementation(libs.androidx.test.runner)
         }
     }
 }
@@ -48,9 +69,21 @@ android {
     compileSdk = 36
     defaultConfig {
         minSdk = 26
+        // 插桩测试（真机/模拟器）使用 AndroidJUnitRunner
+        testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
     lint {
         abortOnError = false
+    }
+    testOptions {
+        unitTests {
+            // Robolectric 需要 android 资源与 manifest（SupportSQLiteDatabase 依赖 Context）
+            isIncludeAndroidResources = true
+            all {
+                it.systemProperty("robolectric.dependency.repo.url", "https://maven.aliyun.com/repository/public")
+                it.systemProperty("robolectric.dependency.repo.id", "aliyun")
+            }
+        }
     }
 }
 
