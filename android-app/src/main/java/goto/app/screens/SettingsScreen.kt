@@ -28,6 +28,8 @@ import goto.app.data.ApiClient
 import goto.app.data.ApiResult
 import goto.app.data.AppSettings
 import goto.app.data.Prefs
+import goto.app.ui.IlinkLoginCard
+import goto.app.ui.ModelConfigCard
 import goto.app.ui.InfoCard
 import goto.app.ui.LabeledValue
 import kotlinx.coroutines.MainScope
@@ -50,6 +52,19 @@ fun SettingsScreen(settings: AppSettings, api: ApiClient, onSettingsSaved: (AppS
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         Text("设置", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.SemiBold)
+
+        IlinkLoginCard()
+
+        ModelConfigCard(
+            llm = settings.llm,
+            embedding = settings.embedding,
+            vectorDim = settings.vectorDim,
+            onChange = { llm, emb, dim ->
+                val updated = settings.copy(llm = llm, embedding = emb, vectorDim = dim)
+                Prefs.save(context, updated.baseUrl, updated.peer, llm, emb, dim)
+                onSettingsSaved(updated)
+            },
+        )
 
         OutlinedTextField(
             value = baseUrl,

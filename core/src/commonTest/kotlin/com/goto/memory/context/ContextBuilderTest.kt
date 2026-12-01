@@ -66,11 +66,11 @@ class ContextBuilderTest {
             sourceCounts = mapOf("I1" to 2),
         )
         assertNotNull(result)
-        assertTrue(result.contains("【长期记忆（自动检索）】"))
-        assertTrue(result.contains("【/长期记忆】"))
-        assertTrue(result.contains("— 确定事实（用户明确表达过）—"))
-        assertTrue(result.contains("— 历史观点（用户观点及其演变，演变过程保留）—"))
-        assertTrue(result.contains("— 模型推断（系统推断，非用户原话，仅供参考）—"))
+        assertTrue(result.contains("你本来就知道的关于用户的事"))
+        assertFalse(result.contains("长期记忆"))  // 去机制化：不得出现「记忆」字样
+        assertTrue(result.contains("明确知道的事实"))
+        assertTrue(result.contains("用户以前的想法"))
+        assertTrue(result.contains("你的推测"))
         // 事实层带日期
         assertTrue(result.contains("(2026-05-12) 用户对花生严重过敏"))
         // 观点层无版本链 → 单时间戳（月精度）
@@ -78,9 +78,9 @@ class ContextBuilderTest {
         // 推断层带依据条数
         assertTrue(result.contains("(推断于 2026-06，依据 2 条来源) 用户偏好深夜工作"))
         // 层序：事实 → 观点 → 推断
-        val iFacts = result.indexOf("确定事实")
-        val iViews = result.indexOf("历史观点")
-        val iInferred = result.indexOf("模型推断")
+        val iFacts = result.indexOf("明确知道的事实")
+        val iViews = result.indexOf("用户以前的想法")
+        val iInferred = result.indexOf("你的推测")
         assertTrue(iFacts < iViews && iViews < iInferred)
     }
 
@@ -157,9 +157,9 @@ class ContextBuilderTest {
             ),
         )
         assertNotNull(result)
-        assertFalse(result.contains("确定事实"))
-        assertFalse(result.contains("历史观点"))
-        assertTrue(result.contains("模型推断"))
+        assertFalse(result.contains("明确知道的事实"))
+        assertFalse(result.contains("用户以前的想法"))
+        assertTrue(result.contains("你的推测"))
     }
 
     @Test

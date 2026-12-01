@@ -12,6 +12,7 @@ import com.goto.memory.model.MemoryKind
 import com.goto.memory.model.SessionId
 import com.goto.memory.store.DriverFactory
 import com.goto.memory.store.FtsSupport
+import com.goto.memory.store.JdbcFtsSupport
 import com.goto.memory.store.JdbcMemoryStore
 import com.goto.memory.store.JdbcMessageStore
 import kotlinx.coroutines.flow.Flow
@@ -55,7 +56,7 @@ class EntityExtractorTest {
     /** 内存库 fixture：真实记忆种子（FK 目标）+ entity store。 */
     private class Bundle(val handles: DriverFactory.Handles, val peer: CorePeerId) {
         val messages = JdbcMessageStore(handles.database)
-        val memories = JdbcMemoryStore(handles.database, handles.connection, FtsSupport())
+        val memories = JdbcMemoryStore(handles.database, handles.connection, JdbcFtsSupport(handles.connection))
         val store = JdbcEntityStore(handles.database)
         var session: SessionId? = null
 

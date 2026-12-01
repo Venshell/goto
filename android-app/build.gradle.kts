@@ -66,4 +66,5 @@ dependencies {
     implementation(libs.ktor.client.cio)
     implementation(libs.ktor.client.content.negotiation)
     implementation(libs.ktor.serialization.kotlinx.json)
+    implementation(libs.zxing.core) // 离线二维码生成（手机端 iLink 登录）
 }

@@ -632,7 +632,7 @@ class ArbitrationStageTest {
 
         // peer 维度成对清单（审计用）
         val pairs = memStore.findConflictPairs(peer).map { (x, y) -> listOf(x.value, y.value).sorted() }
-        assertEquals(listOf(listOf(a.value, c.value)), pairs.distinct())
+        assertEquals(setOf(setOf(a.value, c.value)), pairs.distinct().toSet().map { it.toSet() }.toSet())
     }
 
     // ============================ helpers ============================

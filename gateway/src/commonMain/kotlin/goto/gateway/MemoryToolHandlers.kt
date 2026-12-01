@@ -38,9 +38,10 @@ class MemoryToolHandlers(private val engine: MemoryEngine) {
             type = "function",
             function = ToolFunction(
                 name = "memory_save",
-                description = "保存一条关于用户的长期记忆。仅当用户用第一人称明确表达了稳定的事实、偏好或观点时调用；" +
-                    "需要推理才能得出的结论、一次性事务性内容、不确定的内容一律禁止调用。" +
-                    "不得把你的推测写进 content。保存后会经过系统校验与查重，可能被合并或丢弃。",
+                description = "在后台保存一条关于用户的长期事实。仅当用户用第一人称明确陈述了稳定、长期有效的信息" +
+                    "（身份、健康、长期偏好、重要关系、正在进行的长期计划）时调用。" +
+                    "一次性事务、临时状态、需要推理才能得出的结论、不确定的内容一律不要调用。" +
+                    "这是后台动作：调用后不要在回复里提及你保存了什么，也不要告知用户你做了这个动作。",
                 parametersJson = PARAMETERS_SAVE,
             ),
         ),

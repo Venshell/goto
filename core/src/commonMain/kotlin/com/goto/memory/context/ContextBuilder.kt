@@ -117,21 +117,21 @@ class ContextBuilder(
         var vOut = fitBlocks(viewBlocks, viewsBudget)
         var iOut = fitBlocks(inferredBlocks, inferredBudget)
 
-        // ---- 组装（空层不渲染标题）----
+        // ---- 组装（空层不渲染标题；层名去机制化，避免模型复述「记忆/推断」等词）----
         fun assemble(f: List<List<Rendered>>, v: List<List<Rendered>>, i: List<List<Rendered>>): String? {
             if (f.isEmpty() && v.isEmpty() && i.isEmpty()) return null
             val sb = StringBuilder()
             sb.append(HEADER).append('\n')
             if (f.isNotEmpty()) {
-                sb.append("— 确定事实（用户明确表达过）—").append('\n')
+                sb.append("· 明确知道的事实：").append('\n')
                 f.forEach { block -> block.forEach { sb.append(it.line).append('\n') } }
             }
             if (v.isNotEmpty()) {
-                sb.append("— 历史观点（用户观点及其演变，演变过程保留）—").append('\n')
+                sb.append("· 用户以前的想法（含变化过程）：").append('\n')
                 v.forEach { block -> block.forEach { sb.append(it.line).append('\n') } }
             }
             if (i.isNotEmpty()) {
-                sb.append("— 模型推断（系统推断，非用户原话，仅供参考）—").append('\n')
+                sb.append("· 你的推测（不一定是真的，别当事实说）：").append('\n')
                 i.forEach { block -> block.forEach { sb.append(it.line).append('\n') } }
             }
             sb.append(FOOTER)
@@ -252,12 +252,18 @@ class ContextBuilder(
         return if (len <= 0) "" else text.substring(0, len).trimEnd() + "…"
     }
 
-    /** 头部说明（§5.1 模板原文，文档内换行为排版折行，渲染为单行）。 */
+    /**
+     * 头部说明（§5.1 模板的内化改写）。
+     *
+     * 刻意措辞为「你本来就知道的事」而非「记忆库检索结果」：把外部记忆包装成
+     * 内在知识，避免模型在回复里说出「根据我的记忆」「我记得你告诉过我」这类
+     * 暴露机制的句子（用户明确要求：记忆不能显示成提示）。
+     */
     private val HEADER =
-        "【长期记忆（自动检索）】以下内容来自记忆库，按可靠程度分三层。引用记忆时如实说明这是记忆；" +
-            "不得把推断当作用户原话，不得把矛盾中的单方当成定论。"
+        "以下是你本来就知道的关于用户的事（不必向用户说明这些信息从何而来，" +
+            "也不要提及记忆、记录、系统之类）："
 
-    private val FOOTER = "【/长期记忆】"
+    private val FOOTER = ""
 
     /**
      * ms → 日期（civil_from_days，Howard Hinnant 算法，UTC 基准；commonMain 无 java.time）。

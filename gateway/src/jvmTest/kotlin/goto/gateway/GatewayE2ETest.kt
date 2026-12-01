@@ -17,7 +17,6 @@ import com.goto.memory.processor.ExtractionStage
 import com.goto.memory.processor.PromptRunner
 import com.goto.memory.retriever.HybridRetriever
 import com.goto.memory.store.DriverFactory
-import com.goto.memory.store.FtsSupport
 import com.goto.memory.store.JdbcMemoryStore
 import com.goto.memory.store.JdbcMessageStore
 import com.goto.memory.store.JdbcRuntimeMetaStore
@@ -67,7 +66,7 @@ class GatewayE2ETest {
 
     private fun newAssembly(llm: LlmClient): Quad<MemoryEngine, ChatOrchestrator, JdbcMessageStore, DriverFactory.Handles> {
         val handles = DriverFactory().create(DriverFactory.Config(dbPath = "jdbc:sqlite::memory:"))
-        val fts = FtsSupport()
+        val fts = com.goto.memory.store.JdbcFtsSupport(handles.connection)
         val memoryStore = JdbcMemoryStore(handles.database, handles.connection, fts)
         val messageStore = JdbcMessageStore(handles.database)
         val runtimeMeta = JdbcRuntimeMetaStore(handles.database)

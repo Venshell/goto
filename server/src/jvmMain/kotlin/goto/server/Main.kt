@@ -55,13 +55,18 @@ class Assembly(private val dataDir: String) {
     val appConfig = AppConfig.load(dataDir)
 
     val handles = DriverFactory().create(
-        DriverFactory.Config(dbPath = "jdbc:sqlite:$dataDir/goto.db"),
+        DriverFactory.Config(
+            dbPath = "jdbc:sqlite:$dataDir/goto.db",
+            // sqlite-vec 扩展（可选）：存在即加载，缺失自动降级 FTS-only（MEMORY-DESIGN §7.2 L2）
+            vecExtensionPath = appConfig.vector.extensionPath?.takeIf { it.isNotBlank() },
+            embeddingDim = appConfig.embedding?.dim ?: appConfig.vector.dim,
+        ),
     )
 
-    val memoryStore = JdbcMemoryStore(handles.database, handles.connection, com.goto.memory.store.FtsSupport())
+    val memoryStore = JdbcMemoryStore(handles.database, handles.connection, com.goto.memory.store.JdbcFtsSupport(handles.connection))
     val messageStore: MessageStore = JdbcMessageStore(handles.database)
     val runtimeMeta = JdbcRuntimeMetaStore(handles.database)
-    val searchIndex = JdbcSearchIndexStore(handles.database, handles.connection, com.goto.memory.store.FtsSupport())
+    val searchIndex = JdbcSearchIndexStore(handles.database, handles.connection, com.goto.memory.store.JdbcFtsSupport(handles.connection))
     val entityStore: com.goto.memory.entity.EntityStore = com.goto.memory.entity.JdbcEntityStore(handles.database)
 
     /** LLM 配置：环境变量（GOTO_LLM_BASE_URL/GOTO_LLM_API_KEY/GOTO_LLM_MODEL）优先于 config.json。 */
@@ -173,7 +178,7 @@ fun runBot(dataDir: String) = runBlocking {
     assembly.startupMaintenance()
 
     val adapter: ChannelAdapter = goto.channel.ilink.IlinkChannelAdapter(
-        config = goto.channel.ilink.IlinkConfig(dataDir = "$dataDir/ilink"),
+        config = goto.channel.ilink.IlinkConfig(dataDir = dataDir),
     )
 
     // sweep 协程（T2 兜底）：60s 周期；每 10 轮叠加一次记忆维护（M3-C 自动遗忘/归档）
@@ -229,10 +234,11 @@ private suspend fun handleInbound(
                 assembly.messageStore.updateSessionState(it, "archived", null)
                 assembly.engine.ingestSessionClosed(it)
             }
-            val newId = decision.newSessionId
             assembly.messageStore.ensurePeer(peer, msg.peerId.value, isSelf = false, now)
-            assembly.messageStore.createSession(peer, now)
-            runTurnFor(assembly, adapter, msg, newId)
+            // 必须用 DB 实际写入的 session id（createSession 自己生成，
+            // 不能用 decision.newSessionId 那个未落库的占位 id，否则 messages FK 失败）
+            val realSessionId = assembly.messageStore.createSession(peer, now)
+            runTurnFor(assembly, adapter, msg, realSessionId)
         }
         is goto.gateway.SessionRules.TouchDecision.ReopenAfterGap -> {
             // 关闭旧会话触发提取，保温回归继续同一会话

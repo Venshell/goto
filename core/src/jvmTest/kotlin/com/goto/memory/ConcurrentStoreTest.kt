@@ -9,6 +9,7 @@ import com.goto.memory.model.SessionId
 import com.goto.memory.model.newUlid
 import com.goto.memory.store.DriverFactory
 import com.goto.memory.store.FtsSupport
+import com.goto.memory.store.JdbcFtsSupport
 import com.goto.memory.store.JdbcMemoryStore
 import com.goto.memory.store.JdbcMessageStore
 import kotlinx.coroutines.async
@@ -28,7 +29,7 @@ class ConcurrentStoreTest {
     @Test
     fun `concurrent creates and transactions do not interleave`() = runTest {
         val handles = DriverFactory().create(DriverFactory.Config(dbPath = "jdbc:sqlite::memory:"))
-        val store = JdbcMemoryStore(handles.database, handles.connection, FtsSupport())
+        val store = JdbcMemoryStore(handles.database, handles.connection, JdbcFtsSupport(handles.connection))
         val peer = CorePeerId("peer-1")
 
         val msgStore = JdbcMessageStore(handles.database)

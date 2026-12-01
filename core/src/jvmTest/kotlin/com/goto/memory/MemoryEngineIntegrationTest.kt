@@ -25,6 +25,7 @@ import com.goto.memory.store.JdbcSearchIndexStore
 import kotlinx.coroutines.test.runTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
 import kotlin.test.assertNotNull
 import kotlin.test.assertTrue
 
@@ -48,7 +49,7 @@ class MemoryEngineIntegrationTest {
 
     private fun newEngine(llm: LlmClient): Triple<MemoryEngine, DriverFactory.Handles, JdbcMemoryStore> {
         val handles = DriverFactory().create(DriverFactory.Config(dbPath = "jdbc:sqlite::memory:"))
-        val fts = com.goto.memory.store.FtsSupport()
+        val fts = com.goto.memory.store.JdbcFtsSupport(handles.connection)
         val memoryStore = JdbcMemoryStore(handles.database, handles.connection, fts)
         val messageStore = JdbcMessageStore(handles.database)
         val runtimeMeta = JdbcRuntimeMetaStore(handles.database)
@@ -113,10 +114,10 @@ class MemoryEngineIntegrationTest {
         // 注入渲染：应包含确定事实层与内容
         val block = engine.buildContextBlock(hits, currentSessionText = null, contextWindowTokens = 8192)
         assertNotNull(block)
-        assertTrue(block.contains("确定事实"), block)
+        assertTrue(block.contains("明确知道的事实"), block)
         assertTrue(block.contains("花生"), block)
         // FTS-only：不应出现向量语义层标题异常，整体可渲染
-        assertTrue(block.contains("长期记忆"), block)
+        assertFalse(block.contains("长期记忆"), block)  // 去机制化
 
         // tool 保存路径：直接 draft → ConsolidationStage（重复内容应被查重丢弃）
         val dup = com.goto.memory.model.MemoryDraft(

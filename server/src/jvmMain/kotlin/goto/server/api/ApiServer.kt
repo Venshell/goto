@@ -254,6 +254,54 @@ fun startApiServer(
                 call.respond(buildJsonObject { put("ok", true) })
             }
 
+            // POST /api/backfill-embeddings —— 手动触发向量回填（配置 embedding 后补齐历史记忆）
+            post("/api/backfill-embeddings") {
+                val limit = call.request.queryParameters["limit"]?.toIntOrNull() ?: 100
+                val n = engine.backfillEmbeddings(limit)
+                call.respond(buildJsonObject {
+                    put("ok", true)
+                    put("embedded", n)
+                    put("vector_available", engine.searchIndex.vectorAvailable)
+                })
+            }
+
+            // GET /api/search?peer=&q= —— 检索调试（查看分数明细，验证语义/全文/时间各通道）
+            get("/api/search") {
+                val peer = call.request.queryParameters["peer"] ?: ""
+                val q = call.request.queryParameters["q"] ?: ""
+                if (peer.isBlank() || q.isBlank()) {
+                    call.respond(HttpStatusCode.BadRequest, buildJsonObject { put("error", "peer and q required") })
+                    return@get
+                }
+                val hits = engine.retrieve(
+                    com.goto.memory.model.RetrievalQuery(
+                        peerId = CorePeerId(peer),
+                        queryText = q,
+                        topN = call.request.queryParameters["limit"]?.toIntOrNull() ?: 8,
+                    ),
+                    usedIn = "inspection",
+                )
+                call.respond(buildJsonObject {
+                    put("ok", true)
+                    put("vector_available", engine.searchIndex.vectorAvailable)
+                    putJsonArray("hits") {
+                        hits.forEach { h ->
+                            add(buildJsonObject {
+                                put("id", h.memory.id.value)
+                                put("content", h.memory.content)
+                                put("score", h.score)
+                                putJsonObject("breakdown") {
+                                    put("semantic", h.breakdown.semantic)
+                                    put("fts", h.breakdown.fts)
+                                    put("time", h.breakdown.time)
+                                    put("importance", h.breakdown.importance)
+                                }
+                            })
+                        }
+                    }
+                })
+            }
+
             // ==================== M2-B 实体网络（DESIGN.md §3.2/§5） ====================
 
             // GET /api/entities?peer=&query= —— 实体列表/搜索

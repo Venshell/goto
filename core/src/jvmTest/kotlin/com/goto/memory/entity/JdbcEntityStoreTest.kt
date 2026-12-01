@@ -12,6 +12,7 @@ import com.goto.memory.model.SessionId
 import com.goto.memory.model.newUlid
 import com.goto.memory.store.DriverFactory
 import com.goto.memory.store.FtsSupport
+import com.goto.memory.store.JdbcFtsSupport
 import com.goto.memory.store.JdbcMemoryStore
 import com.goto.memory.store.JdbcMessageStore
 import kotlinx.coroutines.test.runTest
@@ -34,7 +35,7 @@ class JdbcEntityStoreTest {
     /** 内存库 fixture：含 message/memory store（FK 种子用）+ entity store。 */
     private class Bundle(val handles: DriverFactory.Handles, val peer: CorePeerId) {
         val messages = JdbcMessageStore(handles.database)
-        val memories = JdbcMemoryStore(handles.database, handles.connection, FtsSupport())
+        val memories = JdbcMemoryStore(handles.database, handles.connection, JdbcFtsSupport(handles.connection))
         val entities = JdbcEntityStore(handles.database)
         var session: SessionId? = null
 

@@ -64,7 +64,7 @@ class JdbcMemoryStore(
                 updated_at = now,
                 source_session = sourceSession?.value,
             )
-            val rowid = fts.rowidForMemory(connection, id.value)
+            val rowid = fts.rowidForMemorySync(id.value)
                 ?: throw IllegalStateException("rowid missing for fresh memory $id")
             draft.tags.forEach { db.memory_tagsQueries.insertTag(id.value, it) }
             // 来源消息 FK 安全：消息可能尚未落库（异批到达）——不存在则跳过（与 appendSources 同策略）
@@ -87,7 +87,7 @@ class JdbcMemoryStore(
                 actor = actor,
             )
             // FTS 同步点 ①：插入（与记忆写入同事务）
-            fts.insert(connection, rowid, draft.content)
+            fts.insertSync(rowid, draft.content)
             id
         }
     }
@@ -103,12 +103,12 @@ class JdbcMemoryStore(
         db.transaction {
             val row = db.memoriesQueries.selectMemory(id.value).executeAsOneOrNull()
                 ?: throw IllegalArgumentException("memory not found: $id")
-            val rowid = fts.rowidForMemory(connection, id.value)
+            val rowid = fts.rowidForMemorySync(id.value)
                 ?: throw IllegalStateException("rowid missing for memory $id")
             // FTS 同步点 ③：编辑 = 先删旧值再写新值（两语句配对）
-            fts.delete(connection, rowid, row.content)
+            fts.deleteSync(rowid, row.content)
             db.memoriesQueries.updateMemoryContent(newContent, now, id.value)
-            fts.insert(connection, rowid, newContent)
+            fts.insertSync(rowid, newContent)
             appendVersionLocked(id, newContent, row.confidence, changeKind, changeNote, now, actor)
         }
     }
@@ -170,9 +170,9 @@ class JdbcMemoryStore(
     override suspend fun hardDelete(id: MemoryId) = withContext(DB_SINGLE_THREAD) {
         db.transaction {
             val row = db.memoriesQueries.selectMemory(id.value).executeAsOneOrNull() ?: return@transaction
-            val rowid = fts.rowidForMemory(connection, id.value) ?: return@transaction
+            val rowid = fts.rowidForMemorySync(id.value) ?: return@transaction
             // FTS 同步点 ②：硬删必须带旧值（external content 约束）
-            fts.delete(connection, rowid, row.content)
+            fts.deleteSync(rowid, row.content)
             db.memoriesQueries.deleteMemoryCascade(id.value) // 子表 ON DELETE CASCADE
         }
         // 向量条目清理：尽力而为，不在记忆事务内（由调用方经 SearchIndexStore.deleteVector 处理）

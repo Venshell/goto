@@ -20,6 +20,7 @@ import com.goto.memory.processor.PromptRunner
 import com.goto.memory.retriever.HybridRetriever
 import com.goto.memory.store.DriverFactory
 import com.goto.memory.store.FtsSupport
+import com.goto.memory.store.JdbcFtsSupport
 import com.goto.memory.store.JdbcMemoryStore
 import com.goto.memory.store.JdbcMessageStore
 import com.goto.memory.store.JdbcRuntimeMetaStore
@@ -65,7 +66,7 @@ class MaintenanceJobTest {
 
     private fun fixture(withEmbedding: Boolean = false): Bundle {
         val handles = DriverFactory().create(DriverFactory.Config(dbPath = "jdbc:sqlite::memory:"))
-        val fts = FtsSupport()
+        val fts = JdbcFtsSupport(handles.connection)
         val memories = JdbcMemoryStore(handles.database, handles.connection, fts)
         val messages = JdbcMessageStore(handles.database)
         val runtimeMeta = JdbcRuntimeMetaStore(handles.database)

@@ -19,6 +19,8 @@ data class AppConfig(
     val llm: LlmSection = LlmSection(),
     /** Embedding（可选；不配则 FTS-only 检索，L1 降级）。 */
     val embedding: EmbeddingSection? = null,
+    /** 向量索引（sqlite-vec 扩展；不配路径则自动降级 L2）。 */
+    val vector: VectorSection = VectorSection(),
     /** Gateway 阈值（Q11 分段/compact/注入）。 */
     val gateway: GatewaySection = GatewaySection(),
     /** 记忆维护（M3 自动归档）。 */
@@ -39,6 +41,15 @@ data class AppConfig(
         val baseUrl: String,
         val apiKey: String,
         val model: String,
+        val dim: Int = 768,
+    )
+
+    /** 向量索引配置（sqlite-vec 可加载库）。 */
+    @Serializable
+    data class VectorSection(
+        /** vec0 扩展库绝对路径（Windows: vec0.dll；Linux: vec0.so）。空 = 不启用。 */
+        val extensionPath: String? = null,
+        /** 向量维度（须与 embedding 模型的输出维度一致）。 */
         val dim: Int = 768,
     )
 
@@ -98,6 +109,10 @@ data class AppConfig(
                 "model": "deepseek-chat"
               },
               "embedding": null,
+              "vector": {
+                "extensionPath": null,
+                "dim": 768
+              },
               "gateway": {
                 "warmGapMinutes": 5,
                 "archiveGapMinutes": 60,

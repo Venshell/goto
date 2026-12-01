@@ -25,7 +25,7 @@ class JdbcConflictStoreTest {
 
     private fun fixture(): JdbcMemoryStoreTest.StoreBundle {
         val handles = DriverFactory().create(DriverFactory.Config(dbPath = "jdbc:sqlite::memory:"))
-        val fts = FtsSupport()
+        val fts = JdbcFtsSupport(handles.connection)
         return JdbcMemoryStoreTest.StoreBundle(
             handles = handles,
             messages = JdbcMessageStore(handles.database),

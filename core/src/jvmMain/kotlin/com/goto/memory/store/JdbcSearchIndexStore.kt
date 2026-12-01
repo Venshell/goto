@@ -61,24 +61,24 @@ class JdbcSearchIndexStore(
             .maxOfOrNull { it.codePointCount(0, it.length) } ?: 0
         if (effectiveLen < 3 || longestTerm < 3) {
             lastWasFallback = true
-            return@withContext fts.searchLike(connection, cleaned, peerId.value, kind?.dbName(), limit)
-                .map { SearchIndexStore.FtsHit(MemoryId(it.id), it.rank.toFloat(), it.snippet) }
+            return@withContext fts.searchLike(peerId.value, cleaned, kind?.dbName(), limit)
+                .map { SearchIndexStore.FtsHit(MemoryId(it.memoryId), it.rank, it.snippet) }
         }
         lastWasFallback = false
         val matchExpr = buildMatchExpr(cleaned)
         if (matchExpr == null) {
-            return@withContext fts.searchLike(connection, cleaned, peerId.value, kind?.dbName(), limit)
-                .map { SearchIndexStore.FtsHit(MemoryId(it.id), it.rank.toFloat(), it.snippet) }
+            return@withContext fts.searchLike(peerId.value, cleaned, kind?.dbName(), limit)
+                .map { SearchIndexStore.FtsHit(MemoryId(it.memoryId), it.rank, it.snippet) }
         }
         try {
-            fts.search(connection, matchExpr, peerId.value, kind?.dbName(), limit)
-                .map { SearchIndexStore.FtsHit(MemoryId(it.id), normalizeBm25(it.rank), it.snippet) }
+            fts.search(peerId.value, matchExpr, kind?.dbName(), limit)
+                .map { SearchIndexStore.FtsHit(MemoryId(it.memoryId), it.rank, it.snippet) }
         } catch (t: Throwable) {
             // MATCH 表达式仍可能被拒（畸形输入兜底）→ LIKE 回退
             log.w { "FTS MATCH failed (${t.message}); falling back to LIKE" }
             lastWasFallback = true
-            fts.searchLike(connection, cleaned, peerId.value, kind?.dbName(), limit)
-                .map { SearchIndexStore.FtsHit(MemoryId(it.id), it.rank.toFloat(), it.snippet) }
+            fts.searchLike(peerId.value, cleaned, kind?.dbName(), limit)
+                .map { SearchIndexStore.FtsHit(MemoryId(it.memoryId), it.rank, it.snippet) }
         }
     }
 
@@ -168,7 +168,7 @@ class JdbcSearchIndexStore(
                 "rowid" -> {
                     // 辅助映射 + 主表两写（尽力而为；不在记忆事务内）。
                     // map rowid 直接复用 memories 表的 rowid——同一记忆一一对应，无碰撞风险。
-                    val memRowid = fts.rowidForMemory(connection, memoryId.value)
+                    val memRowid = fts.rowidForMemorySync(memoryId.value)
                         ?: run {
                             log.w { "vec upsert: memory ${memoryId.value} not found; skipped" }
                             return
@@ -230,7 +230,7 @@ class JdbcSearchIndexStore(
     // ---------- 一致性维护 ----------
 
     override suspend fun rebuildFts() = withContext(DB_SINGLE_THREAD) {
-        fts.rebuild(connection)
+        fts.rebuild()
     }
 
     // ---------- 内部 ----------
