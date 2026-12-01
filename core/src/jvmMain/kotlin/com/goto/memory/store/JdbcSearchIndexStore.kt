@@ -6,7 +6,7 @@ import com.goto.memory.model.CorePeerId
 import com.goto.memory.model.MemoryId
 import com.goto.memory.model.MemoryKind
 import com.goto.memory.store.ports.SearchIndexStore
-import kotlinx.coroutines.Dispatchers
+import com.goto.memory.store.DB_SINGLE_THREAD
 import kotlinx.coroutines.withContext
 
 private val log = Logger.withTag("memory")
@@ -48,7 +48,7 @@ class JdbcSearchIndexStore(
         query: String,
         kind: MemoryKind?,
         limit: Int,
-    ): List<SearchIndexStore.FtsHit> = withContext(Dispatchers.IO) {
+    ): List<SearchIndexStore.FtsHit> = withContext(DB_SINGLE_THREAD) {
         val cleaned = query.trim()
         if (cleaned.isEmpty()) {
             lastWasFallback = false
@@ -85,7 +85,7 @@ class JdbcSearchIndexStore(
     // ---------- 向量通道 ----------
 
     override suspend fun knn(peerId: CorePeerId, queryEmbedding: FloatArray, k: Int): List<SearchIndexStore.VecHit> =
-        withContext(Dispatchers.IO) {
+        withContext(DB_SINGLE_THREAD) {
             val backend = vecBackend ?: return@withContext emptyList()
             if (queryEmbedding.isEmpty()) return@withContext emptyList()
             try {
@@ -229,7 +229,7 @@ class JdbcSearchIndexStore(
 
     // ---------- 一致性维护 ----------
 
-    override suspend fun rebuildFts() = withContext(Dispatchers.IO) {
+    override suspend fun rebuildFts() = withContext(DB_SINGLE_THREAD) {
         fts.rebuild(connection)
     }
 

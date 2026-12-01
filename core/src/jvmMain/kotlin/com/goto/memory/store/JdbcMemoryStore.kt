@@ -18,7 +18,7 @@ import com.goto.memory.model.VersionRecord
 import com.goto.memory.model.newUlid
 import com.goto.memory.store.ports.MemoryEntityRef
 import com.goto.memory.store.ports.MemoryStore
-import kotlinx.coroutines.Dispatchers
+import com.goto.memory.store.DB_SINGLE_THREAD
 import kotlinx.coroutines.withContext
 
 private val log = Logger.withTag("memory")
@@ -50,7 +50,7 @@ class JdbcMemoryStore(
         sourceSession: SessionId?,
         actor: String,
         now: Long,
-    ): MemoryId = withContext(Dispatchers.IO) {
+    ): MemoryId = withContext(DB_SINGLE_THREAD) {
         val id = MemoryId.generate()
         db.transactionWithResult {
             db.memoriesQueries.insertMemory(
@@ -99,7 +99,7 @@ class JdbcMemoryStore(
         changeKind: String,
         changeNote: String?,
         now: Long,
-    ) = withContext(Dispatchers.IO) {
+    ) = withContext(DB_SINGLE_THREAD) {
         db.transaction {
             val row = db.memoriesQueries.selectMemory(id.value).executeAsOneOrNull()
                 ?: throw IllegalArgumentException("memory not found: $id")
@@ -119,7 +119,7 @@ class JdbcMemoryStore(
         actor: String,
         changeNote: String?,
         now: Long,
-    ) = withContext(Dispatchers.IO) {
+    ) = withContext(DB_SINGLE_THREAD) {
         db.transaction {
             val row = db.memoriesQueries.selectMemory(id.value).executeAsOneOrNull()
                 ?: throw IllegalArgumentException("memory not found: $id")
@@ -129,7 +129,7 @@ class JdbcMemoryStore(
     }
 
     override suspend fun appendSources(id: MemoryId, messageIds: List<MessageId>) =
-        withContext(Dispatchers.IO) {
+        withContext(DB_SINGLE_THREAD) {
             messageIds.forEach { mid ->
                 // FK 安全：来源消息可能尚未落库（记忆与消息异批到达）——不存在则跳过并告警，
                 // 不让记忆整理因 FK 阻断（§7「记忆写入永不因向量/外围失败而失败」同理）
@@ -148,7 +148,7 @@ class JdbcMemoryStore(
         actor: String,
         changeNote: String?,
         now: Long,
-    ) = withContext(Dispatchers.IO) {
+    ) = withContext(DB_SINGLE_THREAD) {
         db.transaction {
             val row = db.memoriesQueries.selectMemory(id.value).executeAsOneOrNull()
                 ?: throw IllegalArgumentException("memory not found: $id")
@@ -158,7 +158,7 @@ class JdbcMemoryStore(
     }
 
     override suspend fun softDelete(id: MemoryId, actor: String, changeNote: String?, now: Long) =
-        withContext(Dispatchers.IO) {
+        withContext(DB_SINGLE_THREAD) {
             db.transaction {
                 val row = db.memoriesQueries.selectMemory(id.value).executeAsOneOrNull()
                     ?: throw IllegalArgumentException("memory not found: $id")
@@ -167,7 +167,7 @@ class JdbcMemoryStore(
             }
         }
 
-    override suspend fun hardDelete(id: MemoryId) = withContext(Dispatchers.IO) {
+    override suspend fun hardDelete(id: MemoryId) = withContext(DB_SINGLE_THREAD) {
         db.transaction {
             val row = db.memoriesQueries.selectMemory(id.value).executeAsOneOrNull() ?: return@transaction
             val rowid = fts.rowidForMemory(connection, id.value) ?: return@transaction
@@ -179,24 +179,24 @@ class JdbcMemoryStore(
     }
 
     override suspend fun markEmbedded(id: MemoryId, embeddedAt: Long) =
-        withContext(Dispatchers.IO) { db.memoriesQueries.markEmbedded(embeddedAt, id.value) }
+        withContext(DB_SINGLE_THREAD) { db.memoriesQueries.markEmbedded(embeddedAt, id.value) }
 
     override suspend fun findUnembedded(limit: Int): List<Memory> =
-        withContext(Dispatchers.IO) {
+        withContext(DB_SINGLE_THREAD) {
             db.memoriesQueries.selectUnembedded(limit.toLong()).executeAsList().map { it.toModel() }
         }
 
-    override suspend fun getMemory(id: MemoryId): Memory? = withContext(Dispatchers.IO) {
+    override suspend fun getMemory(id: MemoryId): Memory? = withContext(DB_SINGLE_THREAD) {
         db.memoriesQueries.selectMemory(id.value).executeAsOneOrNull()?.toModel()
     }
 
-    override suspend fun getMemories(ids: Collection<MemoryId>): List<Memory> = withContext(Dispatchers.IO) {
+    override suspend fun getMemories(ids: Collection<MemoryId>): List<Memory> = withContext(DB_SINGLE_THREAD) {
         if (ids.isEmpty()) return@withContext emptyList()
         db.memoriesQueries.selectMemoriesByIds(ids.map { it.value }).executeAsList().map { it.toModel() }
     }
 
     override suspend fun getTags(memoryIds: Collection<MemoryId>): Map<MemoryId, Set<String>> =
-        withContext(Dispatchers.IO) {
+        withContext(DB_SINGLE_THREAD) {
             if (memoryIds.isEmpty()) return@withContext emptyMap()
             val rows = db.memory_tagsQueries.selectTagsForMemories(memoryIds.map { it.value }).executeAsList()
             val acc = mutableMapOf<MemoryId, MutableSet<String>>()
@@ -207,7 +207,7 @@ class JdbcMemoryStore(
             acc
         }
 
-    override suspend fun getSources(memoryId: MemoryId): List<SourceRef> = withContext(Dispatchers.IO) {
+    override suspend fun getSources(memoryId: MemoryId): List<SourceRef> = withContext(DB_SINGLE_THREAD) {
         db.memory_sourcesQueries.selectSourcesWithMessages(memoryId.value).executeAsList().map {
             SourceRef(
                 messageId = MessageId(it.message_id),
@@ -218,7 +218,7 @@ class JdbcMemoryStore(
         }
     }
 
-    override suspend fun getVersions(memoryId: MemoryId): List<VersionRecord> = withContext(Dispatchers.IO) {
+    override suspend fun getVersions(memoryId: MemoryId): List<VersionRecord> = withContext(DB_SINGLE_THREAD) {
         db.memory_versionsQueries.selectVersionsForMemory(memoryId.value).executeAsList().map {
             VersionRecord(
                 id = it.id,
@@ -238,7 +238,7 @@ class JdbcMemoryStore(
         peerId: CorePeerId,
         status: MemoryStatus?,
         kind: MemoryKind?,
-    ): List<Memory> = withContext(Dispatchers.IO) {
+    ): List<Memory> = withContext(DB_SINGLE_THREAD) {
         val rows = when {
             status == null && kind == null ->
                 db.memoriesQueries.selectMemoriesByPeerAll(peerId.value).executeAsList()
@@ -253,20 +253,20 @@ class JdbcMemoryStore(
     }
 
     override suspend fun findByTags(peerId: CorePeerId, tags: Collection<String>, limit: Int): List<Memory> =
-        withContext(Dispatchers.IO) {
+        withContext(DB_SINGLE_THREAD) {
             if (tags.isEmpty()) return@withContext emptyList()
             val rows = db.memoriesQueries.selectByTags(peerId.value, tags.toList(), limit.toLong()).executeAsList()
             rows.map { it.toModel() }
         }
 
     override suspend fun findHighImportance(peerId: CorePeerId, minImportance: Float, limit: Int): List<Memory> =
-        withContext(Dispatchers.IO) {
+        withContext(DB_SINGLE_THREAD) {
             db.memoriesQueries.selectHighImportance(peerId.value, minImportance.toDouble(), limit.toLong())
                 .executeAsList()
                 .map { it.toModel() }
         }
 
-    override suspend fun logUsage(records: List<UsageRecord>) = withContext(Dispatchers.IO) {
+    override suspend fun logUsage(records: List<UsageRecord>) = withContext(DB_SINGLE_THREAD) {
         records.forEach { rec ->
             db.memory_usage_logQueries.insertUsage(
                 id = newUlid(),
@@ -280,12 +280,12 @@ class JdbcMemoryStore(
     }
 
     override suspend fun touchUsage(memoryIds: Collection<MemoryId>, now: Long) =
-        withContext(Dispatchers.IO) {
+        withContext(DB_SINGLE_THREAD) {
             memoryIds.forEach { db.memoriesQueries.touchUsage(now, it.value) }
         }
 
     override suspend fun getUsageHistory(memoryId: MemoryId, limit: Int): List<UsageRecord> =
-        withContext(Dispatchers.IO) {
+        withContext(DB_SINGLE_THREAD) {
             db.memory_usage_logQueries.selectUsageForMemory(memoryId.value, limit.toLong()).executeAsList().map {
                 UsageRecord(
                     memoryId = MemoryId(it.memory_id),
@@ -329,7 +329,7 @@ class JdbcMemoryStore(
      * 幂等（INSERT OR IGNORE）；两条记忆内容/status 均不动。
      */
     override suspend fun markConflictPair(memoryIdA: MemoryId, memoryIdB: MemoryId, now: Long) =
-        withContext(Dispatchers.IO) {
+        withContext(DB_SINGLE_THREAD) {
             if (memoryIdA == memoryIdB) return@withContext
             db.memory_entitiesQueries.insertMemoryEntity(memoryIdA.value, memoryIdB.value, ROLE_CONTRADICTS)
             db.memory_entitiesQueries.insertMemoryEntity(memoryIdB.value, memoryIdA.value, ROLE_CONTRADICTS)
@@ -340,7 +340,7 @@ class JdbcMemoryStore(
      * 残留兜底：结果过滤「对方记忆仍存在」（自删一方后孤行不外泄）；去重、剔除自身、升序。
      */
     override suspend fun findConflictingIds(memoryId: MemoryId): List<MemoryId> =
-        withContext(Dispatchers.IO) {
+        withContext(DB_SINGLE_THREAD) {
             db.memory_entitiesQueries.selectContradictLinksRaw(memoryId.value, memoryId.value)
                 .executeAsList()
                 .map { if (it.memory_id == memoryId.value) it.entity_id else it.memory_id }
@@ -352,7 +352,7 @@ class JdbcMemoryStore(
         }
 
     override suspend fun getMemoryEntities(memoryId: MemoryId): List<MemoryEntityRef> =
-        withContext(Dispatchers.IO) {
+        withContext(DB_SINGLE_THREAD) {
             db.memory_entitiesQueries.selectMemoryEntitiesForMemory(memoryId.value).executeAsList().map {
                 MemoryEntityRef(
                     memoryId = MemoryId(it.memory_id),
@@ -363,7 +363,7 @@ class JdbcMemoryStore(
         }
 
     override suspend fun findConflictPairs(peerId: CorePeerId): List<Pair<MemoryId, MemoryId>> =
-        withContext(Dispatchers.IO) {
+        withContext(DB_SINGLE_THREAD) {
             db.memory_entitiesQueries.selectConflictPairsByPeer(peerId.value, peerId.value)
                 .executeAsList()
                 .map { MemoryId(it.memory_id) to MemoryId(it.entity_id) }
@@ -373,7 +373,7 @@ class JdbcMemoryStore(
     // ---------- 记忆维护（M3-C：MEMORY-DESIGN §3.5 T2 MaintenanceJob） ----------
 
     override suspend fun findArchiveCandidates(cutoffMs: Long, maxImportance: Float, limit: Int): List<Memory> =
-        withContext(Dispatchers.IO) {
+        withContext(DB_SINGLE_THREAD) {
             db.memoriesQueries.selectArchiveCandidates(
                 importance = maxImportance.toDouble(),
                 updated_at = cutoffMs,
@@ -388,7 +388,7 @@ class JdbcMemoryStore(
      * FTS 词条保留（status 变化不同步 FTS，§2.3），last_used_at/use_count 不动。
      */
     override suspend fun archiveMemory(id: MemoryId, changeNote: String?, now: Long) =
-        withContext(Dispatchers.IO) {
+        withContext(DB_SINGLE_THREAD) {
             db.transaction {
                 val row = db.memoriesQueries.selectMemory(id.value).executeAsOneOrNull()
                     ?: throw IllegalArgumentException("memory not found: $id")

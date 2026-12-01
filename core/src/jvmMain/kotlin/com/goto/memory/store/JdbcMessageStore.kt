@@ -6,7 +6,7 @@ import com.goto.memory.model.CorePeerId
 import com.goto.memory.model.MessageId
 import com.goto.memory.model.SessionId
 import com.goto.memory.store.ports.MessageStore
-import kotlinx.coroutines.Dispatchers
+import com.goto.memory.store.DB_SINGLE_THREAD
 import kotlinx.coroutines.withContext
 
 /**
@@ -16,19 +16,19 @@ import kotlinx.coroutines.withContext
 class JdbcMessageStore(private val db: AppDatabase) : MessageStore {
 
     override suspend fun ensurePeer(peerId: CorePeerId, displayName: String?, isSelf: Boolean, now: Long) =
-        withContext(Dispatchers.IO) {
+        withContext(DB_SINGLE_THREAD) {
             db.peersQueries.insertPeer(peerId.value, displayName, now, if (isSelf) 1L else 0L)
         }
 
     override suspend fun createSession(peerId: CorePeerId, now: Long): SessionId =
-        withContext(Dispatchers.IO) {
+        withContext(DB_SINGLE_THREAD) {
             val id = SessionId.generate()
             db.sessionsQueries.insertSession(id.value, peerId.value, now, now)
             id
         }
 
     override suspend fun getOrCreateSession(peerId: CorePeerId, now: Long): SessionId =
-        withContext(Dispatchers.IO) {
+        withContext(DB_SINGLE_THREAD) {
             // 仅复用非 archived 的最新会话（archived = 冷启动归档，Q11：新对话开新会话）
             val latest = db.sessionsQueries.selectLatestForPeer(peerId.value).executeAsOneOrNull()
             if (latest != null && latest.state != "archived") {
@@ -40,7 +40,7 @@ class JdbcMessageStore(private val db: AppDatabase) : MessageStore {
         }
 
     override suspend fun appendMessage(message: ChatMessage, rawJson: String?) =
-        withContext(Dispatchers.IO) {
+        withContext(DB_SINGLE_THREAD) {
             db.transaction {
                 db.messagesQueries.insertMessage(
                     id = message.id.value,
@@ -63,23 +63,23 @@ class JdbcMessageStore(private val db: AppDatabase) : MessageStore {
     }
 
     override suspend fun getMessages(sessionId: SessionId, fromTs: Long, uptoTs: Long): List<ChatMessage> =
-        withContext(Dispatchers.IO) {
+        withContext(DB_SINGLE_THREAD) {
             db.messagesQueries.selectBySessionRange(sessionId.value, fromTs, uptoTs)
                 .executeAsList().map { it.toModel() }
         }
 
     override suspend fun getSessionMessages(sessionId: SessionId): List<ChatMessage> =
-        withContext(Dispatchers.IO) {
+        withContext(DB_SINGLE_THREAD) {
             db.messagesQueries.selectBySession(sessionId.value).executeAsList().map { it.toModel() }
         }
 
     override suspend fun getSession(sessionId: SessionId): MessageStore.SessionInfo? =
-        withContext(Dispatchers.IO) {
+        withContext(DB_SINGLE_THREAD) {
             db.sessionsQueries.selectSession(sessionId.value).executeAsOneOrNull()?.toInfo()
         }
 
     override suspend fun listSessions(state: String?): List<MessageStore.SessionInfo> =
-        withContext(Dispatchers.IO) {
+        withContext(DB_SINGLE_THREAD) {
             if (state == null) {
                 db.sessionsQueries.selectAllSessions().executeAsList().map { it.toInfo() }
             } else {
@@ -88,22 +88,22 @@ class JdbcMessageStore(private val db: AppDatabase) : MessageStore {
         }
 
     override suspend fun findExpiredActiveSessions(nowMs: Long, warmGapMs: Long): List<MessageStore.SessionInfo> =
-        withContext(Dispatchers.IO) {
+        withContext(DB_SINGLE_THREAD) {
             db.sessionsQueries.selectExpiredActive(nowMs - warmGapMs).executeAsList().map { it.toInfo() }
         }
 
     override suspend fun updateSessionState(sessionId: SessionId, state: String, lastMsgAt: Long?) =
-        withContext(Dispatchers.IO) {
+        withContext(DB_SINGLE_THREAD) {
             db.sessionsQueries.updateSessionState(state, lastMsgAt, sessionId.value)
         }
 
     override suspend fun updateSessionSummary(sessionId: SessionId, summary: String) =
-        withContext(Dispatchers.IO) {
+        withContext(DB_SINGLE_THREAD) {
             db.sessionsQueries.updateSessionSummary(summary, sessionId.value)
         }
 
     override suspend fun advanceExtractionCursor(sessionId: SessionId, uptoTs: Long, now: Long): Boolean =
-        withContext(Dispatchers.IO) {
+        withContext(DB_SINGLE_THREAD) {
             db.transactionWithResult {
                 val before = db.sessionsQueries.selectSession(sessionId.value).executeAsOneOrNull()
                     ?.extracted_upto_ts
