@@ -86,8 +86,18 @@ gradle :android-app:assembleDebug   # APK 在 android-app/build/outputs/apk/debu
 
 微信接入采用腾讯 iLink bot 协议（参考腾讯微信团队维护的 @tencent-weixin/openclaw-weixin 插件的公开行为，独立实现，不依赖 OpenClaw）。协议为官方 bot 接口，仅支持私聊。
 
-项目灵感来自对个人 AI 长期记忆的长期思考。SillyTavern 的记忆组织方式作为参考之一。
+项目灵感来自对个人 AI 长期记忆的长期思考。SillyTavern 的记忆组织方式作为参考之一（**仅思路参考，未复制任何代码**，详见 [LICENSING.md](./LICENSING.md) §4）。
 
 ## License
 
-AGPL-3.0
+**双授权：AGPL-3.0 + 商业授权**
+
+- **个人自用 / 开源** → [AGPL-3.0](./LICENSE)，免费
+- **闭源商业 / SaaS 不公开源码** → 需商业授权，见 [LICENSING.md](./LICENSING.md)
+
+为什么是 AGPL：这是一套处理个人最私密记忆数据的系统。AGPL 保证任何人拿它做在线服务时，
+用户都有权查看它究竟如何处理自己的数据——这与本项目「记忆必须可追溯、可信、可审计」的
+核心原则一致。
+
+第三方依赖（Kotlin / Ktor / SQLDelight / Compose / MIUIX / ZXing 等）均为 Apache-2.0
+等宽松许可证，与 AGPL-3.0 兼容，清单见 [LICENSING.md](./LICENSING.md) §3。

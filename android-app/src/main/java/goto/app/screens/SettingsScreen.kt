@@ -39,7 +39,12 @@ import kotlinx.coroutines.launch
  * 设置：BaseUrl 输入（SharedPreferences 持久化）+ peer 标识 + 内嵌/远程模式说明 + 测试连接。
  */
 @Composable
-fun SettingsScreen(settings: AppSettings, api: ApiClient, onSettingsSaved: (AppSettings) -> Unit) {
+fun SettingsScreen(
+    settings: AppSettings,
+    api: ApiClient,
+    onSettingsSaved: (AppSettings) -> Unit,
+    onOpenLicenses: () -> Unit = {},
+) {
     val context = LocalContext.current
     var baseUrl by remember(settings.baseUrl) { mutableStateOf(settings.baseUrl) }
     var peer by remember(settings.peer) { mutableStateOf(settings.peer) }
@@ -135,10 +140,15 @@ fun SettingsScreen(settings: AppSettings, api: ApiClient, onSettingsSaved: (AppS
             LabeledValue("内嵌模式", "App 前台服务内嵌 goto server，地址 127.0.0.1:8718")
             LabeledValue("远程模式", "桌面/服务器运行 goto server，手机连同一局域网访问")
             Text(
-                "当前内嵌 Assembly 受 JDBC-only 存储层阻断暂未启用；内嵌恢复后填内嵌地址即可，UI 与形态无关（只连 HTTP）。",
+                "内嵌模式需在上方「模型服务」配置 LLM 端点；远程模式只需填对 BaseUrl。",
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
+        }
+
+        // 开源许可：履行 Apache-2.0 声明义务（MIUIX / Compose / Ktor 等）
+        OutlinedButton(onClick = onOpenLicenses, modifier = Modifier.fillMaxWidth()) {
+            Text("开源许可")
         }
     }
 }

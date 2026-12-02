@@ -36,6 +36,7 @@ import goto.app.data.AppSettings
 import goto.app.data.Prefs
 import goto.app.screens.EntityGraphScreen
 import goto.app.screens.HomeScreen
+import goto.app.screens.LicensesScreen
 import goto.app.screens.MemoryDetailScreen
 import goto.app.screens.MemoryListScreen
 import goto.app.screens.ProfileScreen
@@ -156,7 +157,15 @@ private fun AppNavHost(
             ProfileScreen(settings, api)
         }
         composable("settings") {
-            SettingsScreen(settings, api, onSettingsSaved = onSettingsSaved)
+            SettingsScreen(
+                settings, api,
+                onSettingsSaved = onSettingsSaved,
+                onOpenLicenses = { navController.navigate("licenses") },
+            )
+        }
+        // 开源许可页：Apache-2.0 依赖的声明义务（随 APK 分发须可查阅）
+        composable("licenses") {
+            LicensesScreen()
         }
     }
 }
