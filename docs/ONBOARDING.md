@@ -322,12 +322,13 @@
 
 #### 4.3.1 提示词 customization（提示词区 / 工具区分离）
 
-**系统里可由 LLM 配置影响的文本分两个区域，权限完全不同：**
+**系统里可由 LLM 配置影响的文本分两个区域：**
 
 | 区域 | 内容 | 可否自定义 |
 |---|---|---|
 | **提示词区** | 各阶段的 system prompt（人设/提取/仲裁）、注入模板 | ✅ 可自定义（留空=默认） |
-| **工具区** | Memory Tools 的 JSON Schema 与 description | ❌ **只读，禁止修改** |
+| **工具描述区** | Memory Tools 的 description（行为约束文本） | ✅ 可自定义（高级项，留空=默认） |
+| **工具 Schema 区** | 工具的参数名、类型、枚举、必填字段 | ❌ **只读，禁止修改** |
 
 ##### 提示词区（可自定义）
 
@@ -337,32 +338,62 @@
 | **记忆提取** | ExtractionStage 的提示词 | `Prompts.kt` |
 | **冲突仲裁** | ArbitrationStage 的提示词 | `ArbitrationPrompts.kt` |
 
-##### 工具区（只读，UI 上禁用编辑）
+##### 工具描述区（可自定义，高级项）
 
-`MemoryTools.kt` 定义的工具（`memory_save` / `memory_search` 等）**不开放自定义**，
-原因：
+工具的 `description` 是发给模型的**自然语言行为约束**（例如 `memory_save` 的
+「不得把你的推测写进 content」「仅当用户第一人称明确表达时调用」）。它属于
+表达层——**调优描述与调优提示词是同一性质的事**，有时针对个人使用场景改写
+描述确实能提升记忆质量。
 
-1. **工具 Schema 是系统契约**：参数名、枚举值（`kind` 的 4 个枚举）、必填字段
-   被 `ToolExecutor`、`MemoryEnginePort`、存储层共同依赖。用户改一个字段名，
-   整条记忆链路就静默断裂。
-2. **工具 description 本身是行为约束**：例如 `memory_save` 的 description 写了
-   「不得把你的推测写进 content」「仅当用户第一人称明确表达时调用」。这些约束
-   与提取提示词**必须保持一致**才能工作——若允许用户改工具描述而不同步改提示词，
-   两个约束会互相矛盾，模型行为不可预测。
-3. **七原则的执行点在工具上**：「不把推断当事实」「不确定不调用」是通过工具
-   description 强约束的，开放编辑等于把七原则的执行交给用户手滑。
+**规则**：
+- `description` 可编辑，留空 = 用内置默认
+- 保存时**弹一致性提醒**（一次性，可不再提示）：「工具描述与提取提示词共同
+  约束模型行为，如果只改一边，两边约束可能互相矛盾。建议对照检查
+  『记忆提取提示词』。」
+- UI 上显示当前描述字数与默认描述的 diff 摘要，方便改后对比
+- 「恢复默认」= 清空 override
 
-**UI 表达**：工具区以**只读列表**展示（可折叠查看内容），顶部标注：
+##### 工具 Schema 区（只读，禁止修改）
+
+工具的**参数结构**不开放自定义：
+
+```
+name          memory_save            ← 只读
+parameters    { content, kind, tags } ← 只读
+  kind 枚举   episodic|semantic|procedural|user_model ← 只读
+  required    ["content","kind","tags"] ← 只读
+```
+
+**理由**：
+
+1. **Schema 是系统契约**：参数名、枚举值、必填字段被 `ToolExecutor`、
+   `MemoryEnginePort`、存储层共同依赖。用户改一个字段名，整条记忆链路就
+   静默断裂（不报错，但记忆存不下来）。
+2. **Schema 变更 = 代码变更**：`ToolExecutor` 按参数名解析、存储层按 kind
+   分表。这些只能随版本发布演进，不能由用户运行时改变。
+
+**UI 表达**：描述可编辑（多行文本框），Schema 以只读树展示：
 
 ```
 ┌────────────────────────────────────┐
-│  ▸ 工具定义（只读）                │
+│  ▸ 工具定义                        │
+│                                    │
+│  memory_save                       │
+│  行为描述（可编辑）                │
 │  ┌──────────────────────────────┐  │
-│  │ memory_save    保存记忆      │  │
-│  │ memory_search  检索记忆      │  │
+│  │ 保存一条关于用户的长期记忆…  │  │
 │  └──────────────────────────────┘  │
-│  ⓘ 工具是系统契约，与记忆链路     │
-│    强耦合，不支持修改。           │
+│  [ 恢复默认 ]  ⓘ 与提取提示词    │
+│     共同约束模型行为，建议对照   │
+│                                    │
+│  参数结构（只读）                  │
+│  ┌──────────────────────────────┐  │
+│  │ content  string  必填        │  │
+│  │ kind     enum    必填        │  │
+│  │ tags     string[] 必填 1-5   │  │
+│  └──────────────────────────────┘  │
+│  ⓘ 参数结构是系统契约，不支持   │
+│    修改                           │
 └────────────────────────────────────┘
 ```
 
@@ -472,6 +503,9 @@ val personaCustom: String      // 自定义人设文本
 val personaOverride: String?   // 进阶：直接覆写 systemPrompt
 val extractionPromptOverride: String?
 val arbitrationPromptOverride: String?
+// 工具描述 override：key = 工具名（memory_save / memory_search）
+// 只有 description 可覆写；Schema（参数结构）只读，无对应字段
+val toolDescriptionOverrides: Map<String, String>
 val retrievalTopNOverride: Int?
 val warmGapOverride: Int?
 val archiveGapOverride: Int?
@@ -498,16 +532,23 @@ Prefs.personaPreset/personaCustom/personaOverride
 GatewayConfig.Persona(systemPrompt = effectivePersona())
 ```
 
-### 6.2 提取/仲裁提示词
+### 6.2 提取/仲裁提示词与工具描述
 
 ```
 Prefs.extractionPromptOverride
    ↓ PromptRunner / ExtractionStage 构造时
 Prompts.extractionPrompt(override ?: DEFAULT)
+
+Prefs.toolDescriptionOverrides
+   ↓ gateway 装配 ChatRequest 时
+MemoryTools.withDescriptions(overrides)   // 新增：按工具名替换 description，
+                                          // Schema 原样透传，不做任何校验绕过
 ```
 
-**注意**：`Prompts.kt` 现在是 object 常量。需要把提示词改成**可注入**，
-默认值不变，`EmbeddedEngine` 装配时读 Prefs。改动面小但要动 3 个文件。
+**注意**：`Prompts.kt` 现在是 object 常量。需要把提示词与工具描述都改成
+**可注入**，默认值不变，`EmbeddedEngine` 装配时读 Prefs。改动面小但要动
+3-4 个文件。工具描述的 override **只允许替换 description 字符串**——
+`name`/`parametersJson` 永远来自 `MemoryTools` 常量，杜绝用户绕过 Schema 校验。
 
 ### 6.3 对话连续性参数
 
@@ -565,7 +606,8 @@ SHA-256 校验失败自动删除重下。
 
 **O-4**：改坏提取提示词（比如删掉 JSON 格式说明）后，
 `PromptRunner` 日志出现「重试」+「跳过」且不崩；「恢复默认」后行为复原。
-**工具区在 UI 上不可编辑**（只读展示，无输入焦点），且引导页/设置页都不出现
-任何写入 `MemoryTools` 的路径。
+工具**描述**可编辑并生效（发给模型的 tools 数组里是 override 后的文本）；
+工具 **Schema** 在 UI 上不可编辑（只读树，无输入焦点），且全应用不存在任何
+写入工具参数结构的路径；保存描述时弹一次性一致性提醒。
 
 **O-5**：跳转电池优化设置成功；MIUI 上锁定后 24 小时后台不死（人工验证）。
