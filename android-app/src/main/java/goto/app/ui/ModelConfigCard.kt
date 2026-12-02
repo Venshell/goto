@@ -1,14 +1,25 @@
 package goto.app.ui
 
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
-import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.material3.*
-import androidx.compose.runtime.*
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.VisualTransformation
@@ -16,8 +27,17 @@ import androidx.compose.ui.unit.dp
 import goto.app.data.EmbeddingSettings
 import goto.app.data.LlmSettings
 import goto.app.data.Prefs
+import goto.app.ui.theme.Dimens
 import kotlinx.coroutines.MainScope
 import kotlinx.coroutines.launch
+import top.yukonga.miuix.kmp.basic.Button
+import top.yukonga.miuix.kmp.basic.Card
+import top.yukonga.miuix.kmp.basic.CardDefaults
+import top.yukonga.miuix.kmp.basic.HorizontalDivider
+import top.yukonga.miuix.kmp.basic.Text
+import top.yukonga.miuix.kmp.basic.TextButton
+import top.yukonga.miuix.kmp.basic.TextField
+import top.yukonga.miuix.kmp.theme.MiuixTheme
 import java.net.HttpURLConnection
 import java.net.URL
 
@@ -26,6 +46,9 @@ import java.net.URL
  *
  * 为什么手机端要单独配：内嵌模式下 App 自己跑记忆引擎，模型端点不能依赖
  * 桌面机的 config.json，必须在手机本地配置。
+ *
+ * MIUIX 改造：整体换成 MIUIX Card + TextField；「快速填入」预设从 Material AssistChip
+ * 换成 pill 形自定义标签（库无 Chip，用全圆角 + 淡底，与 MIUI 标签语言一致）。
  */
 @Composable
 fun ModelConfigCard(
@@ -54,111 +77,123 @@ fun ModelConfigCard(
         embDim.toIntOrNull() ?: 1024,
     )
 
-    Card(Modifier.fillMaxWidth()) {
-        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            Text("模型服务", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+    Card(
+        modifier = Modifier.fillMaxWidth(),
+        colors = CardDefaults.defaultColors(color = MiuixTheme.colorScheme.surfaceContainer),
+    ) {
+        Column(
+            Modifier.padding(Dimens.CardPadding),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            Text("模型服务", style = MiuixTheme.textStyles.title3)
             Text(
                 "手机端独立跑记忆引擎时需要配置模型端点（OpenAI 兼容）。纯远程模式可留空。",
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                style = MiuixTheme.textStyles.footnote1,
+                color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
             )
 
-            // 一键预设
-            Text("快速填入", style = MaterialTheme.typography.labelMedium)
+            // 一键预设（pill 标签）
+            Text(
+                "快速填入",
+                style = MiuixTheme.textStyles.footnote1,
+                color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+            )
             Row(
                 Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
-                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
                 Prefs.LLM_PRESETS.forEach { (name, base, model) ->
-                    AssistChip(
-                        onClick = {
-                            llmBase = base
-                            llmModel = model
-                            push()
-                        },
-                        label = { Text(name, style = MaterialTheme.typography.labelSmall) },
-                    )
+                    PresetChip(name) {
+                        llmBase = base
+                        llmModel = model
+                        push()
+                    }
                 }
             }
 
-            HorizontalDivider()
+            MiuixInnerDivider()
 
-            Text("对话模型", style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Medium)
-            OutlinedTextField(
+            Text("对话模型", style = MiuixTheme.textStyles.body1)
+            TextField(
                 value = llmBase,
                 onValueChange = { llmBase = it },
-                label = { Text("Base URL") },
-                placeholder = { Text("http://127.0.0.1:17950/v1") },
+                label = "Base URL",
                 singleLine = true,
                 modifier = Modifier.fillMaxWidth(),
             )
-            OutlinedTextField(
+            TextField(
                 value = llmModel,
                 onValueChange = { llmModel = it },
-                label = { Text("模型名") },
-                placeholder = { Text("glm-5.3-flash") },
+                label = "模型名",
                 singleLine = true,
                 modifier = Modifier.fillMaxWidth(),
             )
-            OutlinedTextField(
+            TextField(
                 value = llmKey,
                 onValueChange = { llmKey = it },
-                label = { Text("API Key（可选）") },
+                label = "API Key（可选）",
                 singleLine = true,
                 visualTransformation = if (showKey) VisualTransformation.None else PasswordVisualTransformation(),
                 trailingIcon = {
-                    TextButton(onClick = { showKey = !showKey }) {
-                        Text(if (showKey) "隐藏" else "显示", style = MaterialTheme.typography.labelSmall)
-                    }
+                    TextButton(
+                        text = if (showKey) "隐藏" else "显示",
+                        onClick = { showKey = !showKey },
+                    )
                 },
                 modifier = Modifier.fillMaxWidth(),
             )
 
-            HorizontalDivider()
+            MiuixInnerDivider()
 
-            Text("嵌入模型（可选，用于语义检索）", style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Medium)
-            OutlinedTextField(
+            Text("嵌入模型（可选，用于语义检索）", style = MiuixTheme.textStyles.body1)
+            TextField(
                 value = embBase,
                 onValueChange = { embBase = it },
-                label = { Text("Base URL") },
-                placeholder = { Text("留空 = 只用全文检索") },
+                label = "Base URL（留空 = 只用全文检索）",
                 singleLine = true,
                 modifier = Modifier.fillMaxWidth(),
             )
-            OutlinedTextField(
+            TextField(
                 value = embModel,
                 onValueChange = { embModel = it },
-                label = { Text("模型名") },
-                placeholder = { Text("bge-m3") },
+                label = "模型名",
                 singleLine = true,
                 modifier = Modifier.fillMaxWidth(),
             )
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                OutlinedTextField(
+                TextField(
                     value = embKey,
                     onValueChange = { embKey = it },
-                    label = { Text("API Key") },
+                    label = "API Key",
                     singleLine = true,
                     visualTransformation = if (showEmbKey) VisualTransformation.None else PasswordVisualTransformation(),
                     modifier = Modifier.weight(1f),
                 )
-                OutlinedTextField(
+                TextField(
                     value = embDim,
                     onValueChange = { embDim = it.filter { c -> c.isDigit() }.take(5) },
-                    label = { Text("维度") },
+                    label = "维度",
                     singleLine = true,
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                    modifier = Modifier.width(100.dp),
+                    modifier = Modifier.width(110.dp),
                 )
             }
 
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-                Button(onClick = {
-                    push()
-                    testMsg = "已保存"
-                }) { Text("保存模型配置") }
+            Row(
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                Button(
+                    onClick = {
+                        push()
+                        testMsg = "已保存"
+                    },
+                    modifier = Modifier.weight(1f),
+                ) { Text("保存配置") }
 
-                OutlinedButton(
+                TextButton(
+                    text = if (testing) "测试中…" else "测试连接",
                     enabled = !testing && llmBase.isNotBlank(),
                     onClick = {
                         testing = true
@@ -168,22 +203,49 @@ fun ModelConfigCard(
                             testing = false
                         }
                     },
-                ) { Text(if (testing) "测试中…" else "测试连接") }
+                    modifier = Modifier.weight(1f),
+                )
             }
 
             testMsg?.let {
                 Text(
                     it,
-                    style = MaterialTheme.typography.bodySmall,
+                    style = MiuixTheme.textStyles.footnote1,
                     color = if (it.startsWith("连接成功") || it == "已保存") {
-                        MaterialTheme.colorScheme.primary
+                        MiuixTheme.colorScheme.primary
                     } else {
-                        MaterialTheme.colorScheme.error
+                        MiuixTheme.colorScheme.error
                     },
                 )
             }
         }
     }
+}
+
+/** pill 形预设标签：库无 Chip，这里用全圆角 + 主色淡底实现 MIUI 标签形态。 */
+@Composable
+private fun PresetChip(label: String, onClick: () -> Unit) {
+    Box(
+        modifier = Modifier
+            .clickable(onClick = onClick)
+            .background(MiuixTheme.colorScheme.primary.copy(alpha = 0.12f), CircleShape)
+            .padding(horizontal = 14.dp, vertical = 7.dp),
+    ) {
+        Text(
+            label,
+            style = MiuixTheme.textStyles.footnote1,
+            color = MiuixTheme.colorScheme.primary,
+        )
+    }
+}
+
+/** 卡片内分隔线（通栏，与设置页组内线区分：这里卡片本身没有横向内边距）。 */
+@Composable
+private fun MiuixInnerDivider() {
+    HorizontalDivider(
+        thickness = Dimens.DividerThickness,
+        color = MiuixTheme.colorScheme.onSurface.copy(alpha = Dimens.DividerAlpha),
+    )
 }
 
 /** 探测 LLM 端点：GET /models 或发一条极短 chat 请求。 */

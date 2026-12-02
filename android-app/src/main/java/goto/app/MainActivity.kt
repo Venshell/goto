@@ -15,11 +15,6 @@ import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.Timeline
 import androidx.compose.material.icons.filled.Hub
-import androidx.compose.material3.Icon
-import androidx.compose.material3.NavigationBar
-import androidx.compose.material3.NavigationBarItem
-import androidx.compose.material3.Scaffold
-import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -43,6 +38,11 @@ import goto.app.screens.ProfileScreen
 import goto.app.screens.SettingsScreen
 import goto.app.screens.TimelineScreen
 import goto.app.ui.theme.GotoTheme
+import top.yukonga.miuix.kmp.basic.NavigationBar
+import top.yukonga.miuix.kmp.basic.NavigationBarDefaults
+import top.yukonga.miuix.kmp.basic.NavigationBarItem
+import top.yukonga.miuix.kmp.basic.Scaffold
+import top.yukonga.miuix.kmp.theme.MiuixTheme
 
 /** 底部导航入口（契约：首页/记忆/时间线/实体/画像/设置）。 */
 private data class NavItem(val route: String, val label: String, val icon: androidx.compose.ui.graphics.vector.ImageVector)
@@ -97,7 +97,12 @@ private fun AppScaffold(api: ApiClient, settings: AppSettings, onSettingsSaved: 
         bottomBar = {
             // 详情类路由不显示底部导航
             if (currentRoute in bottomNavItems.map { it.route }) {
-                NavigationBar {
+                // MIUI 底部导航：极简白底 + 顶部 0.5dp 细线，选中项只变色加粗，
+                // 不使用 Material 的 pill 指示器（那是 Material3 的标志，不是 MIUI 语言）。
+                NavigationBar(
+                    color = MiuixTheme.colorScheme.surface,
+                    showDivider = true,
+                ) {
                     bottomNavItems.forEach { item ->
                         NavigationBarItem(
                             selected = currentRoute == item.route,
@@ -108,8 +113,14 @@ private fun AppScaffold(api: ApiClient, settings: AppSettings, onSettingsSaved: 
                                     restoreState = true
                                 }
                             },
-                            icon = { Icon(item.icon, contentDescription = item.label) },
-                            label = { Text(item.label) },
+                            icon = item.icon,
+                            label = item.label,
+                            // 库默认选中/未选中同色（只靠字重区分）；本 App 用主色强化选中态，
+                            // 未选中用次级文字色，符合 MIUI「选中蓝、未选中灰」的观感。
+                            colors = NavigationBarDefaults.navigationBarItemColors(
+                                unselectedContentColor = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+                                selectedContentColor = MiuixTheme.colorScheme.primary,
+                            ),
                         )
                     }
                 }

@@ -5,19 +5,19 @@ import android.graphics.Color
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.asImageBitmap
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import com.google.zxing.BarcodeFormat
 import com.google.zxing.EncodeHintType
 import com.google.zxing.qrcode.QRCodeWriter
 import com.google.zxing.qrcode.decoder.ErrorCorrectionLevel
+import top.yukonga.miuix.kmp.basic.Text
+import top.yukonga.miuix.kmp.theme.MiuixTheme
 
 /**
  * 二维码渲染（ZXing 本地生成，不联网、不依赖图片服务）。
@@ -36,7 +36,12 @@ fun QrCodeImage(content: String, sizeDp: Int = 240) {
         )
     } else {
         Box(Modifier.size(sizeDp.dp), contentAlignment = Alignment.Center) {
-            Text("二维码生成失败，请复制下方链接", style = MaterialTheme.typography.bodySmall, textAlign = TextAlign.Center)
+            Text(
+                "二维码生成失败，请复制下方链接",
+                style = MiuixTheme.textStyles.footnote1,
+                color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+                textAlign = TextAlign.Center,
+            )
         }
     }
 }
@@ -66,9 +71,13 @@ private fun encodeQr(content: String, px: Int): Bitmap {
 @Composable
 fun LoginStatusRow(state: String, detail: String? = null) {
     Column(Modifier.fillMaxWidth()) {
-        Text(state, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Medium)
+        Text(state, style = MiuixTheme.textStyles.body1)
         detail?.let {
-            Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Text(
+                it,
+                style = MiuixTheme.textStyles.footnote1,
+                color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+            )
         }
     }
 }

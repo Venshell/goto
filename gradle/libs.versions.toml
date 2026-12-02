@@ -1,4 +1,5 @@
 [versions]
+miuix = "0.9.5-rc03"
 kotlin = "2.4.21"
 agp = "9.1.0"
 ktor = "3.6.2"
@@ -8,7 +9,7 @@ kermit = "2.2.0"
 sqldelight = "2.4.1"
 androidx-sqlite = "2.7.0"
 sqlite-jdbc = "3.54.1.0"
-androidx-compose-bom = "2025.12.00"
+androidx-compose-bom = "2026.11.01"
 activity-compose = "1.10.1"
 navigation-compose = "2.9.5"
 lifecycle = "2.10.0"
@@ -52,6 +53,11 @@ lifecycle-runtime-compose = { module = "androidx.lifecycle:lifecycle-runtime-com
 coil-compose = { module = "io.coil-kt:coil-compose", version.ref = "coil" }
 # ---- 手机端 iLink 登录：本地二维码生成（离线，不联网） ----
 zxing-core = { module = "com.google.zxing:core", version.ref = "zxing" }
+miuix-ui = { module = "top.yukonga.miuix.kmp:miuix-ui", version.ref = "miuix" }
+miuix-preference = { module = "top.yukonga.miuix.kmp:miuix-preference", version.ref = "miuix" }
+miuix-icons-symbol = { module = "top.yukonga.miuix.kmp:miuix-icons-symbol", version.ref = "miuix" }
+miuix-nav = { module = "top.yukonga.miuix.kmp:miuix-nav", version.ref = "miuix" }
+miuix-squircle = { module = "top.yukonga.miuix.kmp:miuix-squircle", version.ref = "miuix" }
 # ---- Android store 单元测试：Robolectric 提供真实 SQLite + SupportSQLiteDatabase ----
 robolectric = { module = "org.robolectric:robolectric", version.ref = "robolectric" }
 # 插桩测试（真机/模拟器）JUnit runner

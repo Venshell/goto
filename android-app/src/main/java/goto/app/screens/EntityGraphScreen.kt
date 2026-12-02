@@ -1,20 +1,14 @@
 package goto.app.screens
 
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.Text
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -23,7 +17,8 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.input.nestedscroll.nestedScroll
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import goto.app.data.ApiClient
 import goto.app.data.AppSettings
@@ -32,13 +27,29 @@ import goto.app.data.EntityNodeDto
 import goto.app.data.NeighborsResponse
 import goto.app.ui.ErrorState
 import goto.app.ui.LoadingState
-import goto.app.ui.SmallTag
-import goto.app.ui.dataOrNull
+import goto.app.ui.components.MiuixEmptyState
+import goto.app.ui.components.MiuixTag
 import goto.app.ui.formatTs
+import goto.app.ui.theme.Dimens
+import top.yukonga.miuix.kmp.basic.Card
+import top.yukonga.miuix.kmp.basic.CardDefaults
+import top.yukonga.miuix.kmp.basic.IconButton
+import top.yukonga.miuix.kmp.basic.MiuixScrollBehavior
+import top.yukonga.miuix.kmp.basic.Scaffold
+import top.yukonga.miuix.kmp.basic.ScrollBehavior
+import top.yukonga.miuix.kmp.basic.SmallTopAppBar
+import top.yukonga.miuix.kmp.basic.Text
+import top.yukonga.miuix.kmp.basic.TextField
+import top.yukonga.miuix.kmp.basic.TopAppBar
+import top.yukonga.miuix.kmp.theme.MiuixTheme
 
 /**
  * 实体网络（GET /api/entities?peer=&query= → GET /api/entities/{id}/neighbors）。
  * M3 简化：不做图渲染，列表 → 详情邻接表（neighbors 节点/边映射成"关系 → 对象"行）。
+ *
+ * MIUIX 改造：
+ * - 列表页大标题 TopAppBar + 搜索框 + MIUIX Card 列表
+ * - 详情用小标题 TopAppBar（带返回），邻接关系用分组卡片
  */
 @Composable
 fun EntityGraphScreen(settings: AppSettings, api: ApiClient) {
@@ -75,48 +86,94 @@ private fun EntityListScreen(settings: AppSettings, api: ApiClient, onOpen: (Ent
         loading = false
     }
 
-    Column(Modifier.fillMaxSize()) {
-        ScreenHeader("实体网络")
-        OutlinedTextField(
-            value = query,
-            onValueChange = { query = it },
-            label = { Text("按名称搜索") },
-            singleLine = true,
-            modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp),
-        )
-        when {
-            loading && entities.isEmpty() -> LoadingState()
-            error != null -> ErrorState(error ?: "")
-            entities.isEmpty() -> EmptyHint(if (query.isBlank()) "暂无实体" else "无匹配实体")
-            else -> LazyColumn(
-                contentPadding = androidx.compose.foundation.layout.PaddingValues(16.dp),
-                verticalArrangement = Arrangement.spacedBy(10.dp),
-            ) {
-                items(entities, key = { it.id }) { e ->
-                    Card(Modifier.fillMaxWidth().clickable { onOpen(e) }) {
-                        Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                            Row(verticalAlignment = Alignment.CenterVertically) {
-                                Text(
-                                    e.name,
-                                    style = MaterialTheme.typography.titleSmall,
-                                    fontWeight = FontWeight.SemiBold,
-                                    modifier = Modifier.weight(1f),
-                                )
-                                SmallTag(e.type, MaterialTheme.colorScheme.primary)
-                            }
-                            if (e.aliases.isNotEmpty()) {
-                                Text(
-                                    "别名：${e.aliases.joinToString("、")}",
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                )
-                            }
-                            e.summary?.let {
-                                Text(it, style = MaterialTheme.typography.bodySmall, maxLines = 2, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                            }
-                        }
+    val scrollBehavior: ScrollBehavior = MiuixScrollBehavior()
+    val listState = rememberLazyListState()
+
+    Scaffold(
+        topBar = {
+            TopAppBar(
+                title = "实体",
+                subtitle = if (entities.isNotEmpty()) "共 ${entities.size} 个实体" else "",
+                scrollBehavior = scrollBehavior,
+            )
+        },
+    ) { innerPadding ->
+        Column(Modifier.fillMaxWidth()) {
+            TextField(
+                value = query,
+                onValueChange = { query = it },
+                label = "按名称搜索",
+                singleLine = true,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = Dimens.PagePadding),
+            )
+
+            when {
+                loading && entities.isEmpty() -> LoadingState()
+                error != null -> ErrorState(error ?: "")
+                entities.isEmpty() -> MiuixEmptyState(
+                    title = if (query.isBlank()) "暂无实体" else "无匹配实体",
+                    subtitle = if (query.isBlank()) "对话中提到的名称会沉淀为实体" else "换个名称试试",
+                )
+                else -> LazyColumn(
+                    state = listState,
+                    modifier = Modifier.nestedScroll(scrollBehavior.nestedScrollConnection),
+                    contentPadding = PaddingValues(
+                        start = Dimens.PagePadding,
+                        end = Dimens.PagePadding,
+                        top = 12.dp,
+                        bottom = innerPadding.calculateBottomPadding() + 24.dp,
+                    ),
+                    verticalArrangement = Arrangement.spacedBy(Dimens.CardSpacing),
+                ) {
+                    items(entities, key = { it.id }) { e ->
+                        EntityCard(e) { onOpen(e) }
                     }
                 }
+            }
+        }
+    }
+}
+
+@Composable
+private fun EntityCard(e: EntityItem, onClick: () -> Unit) {
+    Card(
+        modifier = Modifier.fillMaxWidth(),
+        colors = CardDefaults.defaultColors(color = MiuixTheme.colorScheme.surfaceContainer),
+        onClick = onClick,
+    ) {
+        Column(
+            Modifier.padding(Dimens.CardPadding),
+            verticalArrangement = Arrangement.spacedBy(Dimens.CardInnerSpacing),
+        ) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(
+                    e.name,
+                    style = MiuixTheme.textStyles.body1,
+                    modifier = Modifier.weight(1f),
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                MiuixTag(e.type, MiuixTheme.colorScheme.primary)
+            }
+            if (e.aliases.isNotEmpty()) {
+                Text(
+                    e.aliases.joinToString(" · "),
+                    style = MiuixTheme.textStyles.footnote2,
+                    color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+            e.summary?.let {
+                Text(
+                    it,
+                    style = MiuixTheme.textStyles.footnote1,
+                    color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                )
             }
         }
     }
@@ -142,54 +199,73 @@ private fun EntityDetailScreen(api: ApiClient, entity: EntityItem, onBack: () ->
         loading = false
     }
 
-    Column(Modifier.fillMaxSize()) {
-        Row(
-            modifier = Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 10.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            androidx.compose.material3.IconButton(onClick = onBack) {
-                Text("←", style = MaterialTheme.typography.titleLarge)
-            }
-            Column {
-                Text(entity.name, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
-                Text("类型 ${entity.type}", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            }
-        }
-
+    Scaffold(
+        topBar = {
+            SmallTopAppBar(
+                title = entity.name,
+                subtitle = "类型 ${entity.type}",
+                navigationIcon = {
+                    IconButton(onClick = onBack) {
+                        Text("‹", style = MiuixTheme.textStyles.title1)
+                    }
+                },
+            )
+        },
+    ) { innerPadding ->
         when {
             loading -> LoadingState()
             error != null -> ErrorState(error ?: "")
-            graph == null -> ErrorState("实体不存在")
+            graph == null -> MiuixEmptyState(title = "实体不存在")
             else -> {
                 val g = graph!!
                 LazyColumn(
-                    contentPadding = androidx.compose.foundation.layout.PaddingValues(16.dp),
-                    verticalArrangement = Arrangement.spacedBy(10.dp),
+                    contentPadding = PaddingValues(
+                        start = Dimens.PagePadding,
+                        end = Dimens.PagePadding,
+                        top = innerPadding.calculateTopPadding() + 8.dp,
+                        bottom = innerPadding.calculateBottomPadding() + 24.dp,
+                    ),
+                    verticalArrangement = Arrangement.spacedBy(Dimens.CardSpacing),
                 ) {
+                    // 实体自身信息
                     item {
-                        Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant)) {
-                            Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        Card(
+                            modifier = Modifier.fillMaxWidth(),
+                            colors = CardDefaults.defaultColors(color = MiuixTheme.colorScheme.surfaceContainer),
+                        ) {
+                            Column(
+                                Modifier.padding(Dimens.CardPadding),
+                                verticalArrangement = Arrangement.spacedBy(Dimens.CardInnerSpacing),
+                            ) {
                                 if (entity.aliases.isNotEmpty()) {
-                                    Text("别名：${entity.aliases.joinToString("、")}", style = MaterialTheme.typography.bodySmall)
+                                    Text(
+                                        "别名：${entity.aliases.joinToString("、")}",
+                                        style = MiuixTheme.textStyles.footnote1,
+                                    )
                                 }
-                                entity.summary?.let { Text(it, style = MaterialTheme.typography.bodySmall) }
+                                entity.summary?.let { Text(it, style = MiuixTheme.textStyles.body2) }
                                 Text(
                                     "创建于 ${formatTs(entity.createdAt)}",
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    style = MiuixTheme.textStyles.footnote2,
+                                    color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
                                 )
                             }
                         }
                     }
+
                     item {
                         Text(
                             "邻接关系（${g.edges.size}）",
-                            style = MaterialTheme.typography.titleSmall,
-                            fontWeight = FontWeight.SemiBold,
+                            style = MiuixTheme.textStyles.footnote1,
+                            color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+                            modifier = Modifier.padding(top = 8.dp),
                         )
                     }
+
                     if (g.edges.isEmpty()) {
-                        item { EmptyHintLine("无邻接关系") }
+                        item {
+                            MiuixEmptyState(title = "无邻接关系", subtitle = "该实体还没有与其他实体建立关联")
+                        }
                     } else {
                         val base = g.nodes.associateBy { it.id }
                         val nodeById = g.center?.let { base + (it.id to it) } ?: base
@@ -210,33 +286,38 @@ private fun EntityDetailScreen(api: ApiClient, entity: EntityItem, onBack: () ->
 
 @Composable
 private fun NeighborRow(relation: String, other: EntityNodeDto?, evidenceMemory: String?) {
-    Card(Modifier.fillMaxWidth()) {
-        Row(Modifier.padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
-            Column(Modifier.weight(1f)) {
+    Card(
+        modifier = Modifier.fillMaxWidth(),
+        colors = CardDefaults.defaultColors(color = MiuixTheme.colorScheme.surfaceContainer),
+    ) {
+        Row(
+            Modifier.padding(Dimens.CardPadding),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Column(
+                Modifier.weight(1f),
+                verticalArrangement = Arrangement.spacedBy(3.dp),
+            ) {
                 Text(
                     other?.name ?: "（未知实体）",
-                    style = MaterialTheme.typography.bodyMedium,
-                    fontWeight = FontWeight.Medium,
+                    style = MiuixTheme.textStyles.body2,
                 )
                 Text(
                     "关系 $relation",
-                    style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.primary,
+                    style = MiuixTheme.textStyles.footnote2,
+                    color = MiuixTheme.colorScheme.primary,
                 )
                 evidenceMemory?.let {
                     Text(
                         "证据记忆 $it",
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        style = MiuixTheme.textStyles.footnote2,
+                        color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
                     )
                 }
             }
-            other?.let { SmallTag(it.type, MaterialTheme.colorScheme.secondary) }
+            other?.let { MiuixTag(it.type, MiuixTheme.colorScheme.primary) }
         }
     }
-}
-
-@Composable
-private fun EmptyHintLine(text: String) {
-    Text(text, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
 }
