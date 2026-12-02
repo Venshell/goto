@@ -21,5 +21,6 @@ class AndroidRuntimeMetaStore(
 
     override suspend fun put(key: String, value: String) = withContext(ANDROID_DB_SINGLE_THREAD) {
         db.schema_metaQueries.upsertMeta(key, value)
+        Unit
     }
 }

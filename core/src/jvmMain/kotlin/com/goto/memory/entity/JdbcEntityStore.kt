@@ -78,6 +78,7 @@ class JdbcEntityStore(private val db: AppDatabase) : EntityStore {
                 entity_id = entityId.value,
                 role = role,
             )
+            Unit
         }
 
     override suspend fun upsertEdge(
@@ -94,6 +95,7 @@ class JdbcEntityStore(private val db: AppDatabase) : EntityStore {
             evidence_memory = evidenceMemory?.value,
             updated_at = now,
         )
+        Unit
     }
 
     // ---------- 读取 ----------

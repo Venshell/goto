@@ -185,7 +185,10 @@ class AndroidMemoryStore(
     }
 
     override suspend fun markEmbedded(id: MemoryId, embeddedAt: Long) =
-        withContext(ANDROID_DB_SINGLE_THREAD) { db.memoriesQueries.markEmbedded(embeddedAt, id.value) }
+        withContext(ANDROID_DB_SINGLE_THREAD) {
+            db.memoriesQueries.markEmbedded(embeddedAt, id.value)
+            Unit
+        }
 
     override suspend fun findUnembedded(limit: Int): List<Memory> =
         withContext(ANDROID_DB_SINGLE_THREAD) {

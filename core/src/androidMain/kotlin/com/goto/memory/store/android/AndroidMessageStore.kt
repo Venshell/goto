@@ -28,6 +28,7 @@ class AndroidMessageStore(
     override suspend fun ensurePeer(peerId: CorePeerId, displayName: String?, isSelf: Boolean, now: Long) =
         withContext(ANDROID_DB_SINGLE_THREAD) {
             db.peersQueries.insertPeer(peerId.value, displayName, now, if (isSelf) 1L else 0L)
+            Unit
         }
 
     override suspend fun createSession(peerId: CorePeerId, now: Long): SessionId =
@@ -106,11 +107,13 @@ class AndroidMessageStore(
     override suspend fun updateSessionState(sessionId: SessionId, state: String, lastMsgAt: Long?) =
         withContext(ANDROID_DB_SINGLE_THREAD) {
             db.sessionsQueries.updateSessionState(state, lastMsgAt, sessionId.value)
+            Unit
         }
 
     override suspend fun updateSessionSummary(sessionId: SessionId, summary: String) =
         withContext(ANDROID_DB_SINGLE_THREAD) {
             db.sessionsQueries.updateSessionSummary(summary, sessionId.value)
+            Unit
         }
 
     override suspend fun advanceExtractionCursor(sessionId: SessionId, uptoTs: Long, now: Long): Boolean =
