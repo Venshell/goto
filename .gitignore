@@ -10,3 +10,8 @@ research/
 sillytavern/
 !gradle/wrapper/gradle-wrapper.jar
 *.apk.idsig
+
+# WorkBuddy 直连适配器：个人测试用途，不随项目分发，也不出现在公开仓库。
+# 未来接入将走标准 OpenAI 兼容 API 或内置模型，见 docs/PROVIDERS.md
+tools/wb-*.mjs
+tools/*-proxy.mjs
